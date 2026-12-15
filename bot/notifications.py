@@ -6,7 +6,6 @@ from aiogram.types import (
     FSInputFile,
     InlineKeyboardButton,
     InlineKeyboardMarkup,
-    InputMediaPhoto,
 )
 
 from bot.order_store import format_order
@@ -59,8 +58,7 @@ def _photo_source(image_ref: str) -> FSInputFile | str | None:
     return reference
 
 
-def _order_photo_sources(order: Order) -> list[FSInputFile | str]:
-    sources: list[FSInputFile | str] = []
+def _order_photo_source(order: Order) -> FSInputFile | str | None:
     seen_product_ids: set[str] = set()
     for line in order.lines:
         if line.product_id in seen_product_ids:
@@ -68,47 +66,8 @@ def _order_photo_sources(order: Order) -> list[FSInputFile | str]:
         seen_product_ids.add(line.product_id)
         source = _photo_source(line.image_ref)
         if source is not None:
-            sources.append(source)
-    return sources
-
-
-async def _send_order_photos(bot: Bot, chat_id: int, order_id: str, order: Order) -> bool:
-    photos = _order_photo_sources(order)
-    if not photos:
-        logger.error("No product photos are available for order #%s.", order_id)
-        return False
-
-    caption = f"🧴 <b>Маҳсулотлар буюртма #{order_id}</b>"
-    if len(photos) == 1:
-        await bot.send_photo(
-            chat_id,
-            photo=photos[0],
-            caption=caption,
-            parse_mode="HTML",
-        )
-        return True
-
-    groups = [photos[index:index + 10] for index in range(0, len(photos), 10)]
-    for group_index, group in enumerate(groups, start=1):
-        group_caption = caption if group_index == 1 else f"{caption} ({group_index}/{len(groups)})"
-        media = [
-            InputMediaPhoto(
-                media=photo,
-                caption=group_caption if index == 0 else None,
-                parse_mode="HTML" if index == 0 else None,
-            )
-            for index, photo in enumerate(group)
-        ]
-        if len(media) == 1:
-            await bot.send_photo(
-                chat_id,
-                photo=media[0].media,
-                caption=media[0].caption,
-                parse_mode=media[0].parse_mode,
-            )
-        else:
-            await bot.send_media_group(chat_id, media=media)
-    return True
+            return source
+    return None
 
 
 async def notify_admin(
@@ -128,24 +87,39 @@ async def notify_admin(
 
     any_notified = False
     for chat_id in chat_ids:
-        photo_sent = False
+        order_text = format_order(order_id, order, telegram_id)
         try:
-            photo_sent = await _send_order_photos(bot, chat_id, order_id, order)
-        except Exception:
-            logger.exception("Could not deliver product photos for order #%s.", order_id)
-        try:
-            await bot.send_message(
+            photo = _order_photo_source(order)
+            if photo is None:
+                raise ValueError("No product photo is available for this order.")
+            await bot.send_photo(
                 chat_id,
-                format_order(order_id, order, telegram_id),
+                photo=photo,
+                caption=order_text,
                 parse_mode="HTML",
                 reply_markup=_order_keyboard(order_id, order),
             )
         except Exception:
             logger.exception(
-                "Could not deliver order #%s to one configured admin chat. "
-                "Ensure the admin has started this bot and the ID is correct.",
+                "Could not deliver the consolidated photo notification for order #%s; "
+                "falling back to a text notification.",
                 order_id,
             )
+            try:
+                await bot.send_message(
+                    chat_id,
+                    order_text,
+                    parse_mode="HTML",
+                    reply_markup=_order_keyboard(order_id, order),
+                )
+            except Exception:
+                logger.exception(
+                    "Could not deliver order #%s to one configured admin chat. "
+                    "Ensure the admin has started this bot and the ID is correct.",
+                    order_id,
+                )
+            else:
+                any_notified = True
         else:
-            any_notified = photo_sent or any_notified
+            any_notified = True
     return any_notified

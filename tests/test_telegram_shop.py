@@ -330,7 +330,7 @@ class TelegramShopKeyboardTests(unittest.TestCase):
     def test_webapp_url_busts_telegram_cache_and_preserves_existing_query(self):
         self.assertEqual(
             version_webapp_url("https://attar.example.uz/?source=bot&ui=old"),
-            "https://attar.example.uz/?source=bot&ui=attar-ui-3",
+            "https://attar.example.uz/?source=bot&ui=attar-ui-4",
         )
 
     def test_persistent_main_keyboard_keeps_only_chat_order_button(self):
@@ -515,10 +515,14 @@ class AdminNotificationTests(unittest.IsolatedAsyncioTestCase):
         sent = await notify_admin(bot, "9001", "ORDER1", self.make_order(), 123)
 
         self.assertTrue(sent)
-        bot.send_message.assert_awaited_once()
-        self.assertEqual(bot.send_message.await_args.args[0], 9001)
-        self.assertEqual(bot.send_message.await_args.kwargs["parse_mode"], "HTML")
-        self.assertIn("ORDER1", bot.send_message.await_args.args[1])
+        bot.send_photo.assert_awaited_once()
+        self.assertEqual(bot.send_photo.await_args.args[0], 9001)
+        self.assertEqual(bot.send_photo.await_args.kwargs["parse_mode"], "HTML")
+        caption = bot.send_photo.await_args.kwargs["caption"]
+        self.assertIn("ORDER1", caption)
+        self.assertIn("Gaba", caption)
+        self.assertIsNotNone(bot.send_photo.await_args.kwargs["reply_markup"])
+        bot.send_message.assert_not_awaited()
 
     async def test_admin_gets_bundled_product_photo_with_order(self):
         bot = AsyncMock()
@@ -528,7 +532,8 @@ class AdminNotificationTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(sent)
         bot.send_photo.assert_awaited_once()
         self.assertTrue(Path(bot.send_photo.await_args.kwargs["photo"].path).is_file())
-        bot.send_message.assert_awaited_once()
+        self.assertIn("Yangi buyurtma #ORDER3", bot.send_photo.await_args.kwargs["caption"])
+        bot.send_message.assert_not_awaited()
 
     async def test_admin_gets_uploaded_telegram_product_photo(self):
         products = {
@@ -551,8 +556,9 @@ class AdminNotificationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(
             bot.send_photo.await_args.kwargs["photo"], "telegram-photo-file-id"
         )
+        self.assertIn("Gaba", bot.send_photo.await_args.kwargs["caption"])
 
-    async def test_multiple_products_are_sent_as_an_album(self):
+    async def test_multiple_products_and_details_are_one_photo_message(self):
         products = {
             product_id: {
                 "name": product["name"],
@@ -572,16 +578,24 @@ class AdminNotificationTests(unittest.IsolatedAsyncioTestCase):
         sent = await notify_admin(bot, "9001", "ORDER5", order, 123)
 
         self.assertTrue(sent)
-        bot.send_media_group.assert_awaited_once()
-        self.assertEqual(len(bot.send_media_group.await_args.kwargs["media"]), 2)
+        bot.send_photo.assert_awaited_once()
+        caption = bot.send_photo.await_args.kwargs["caption"]
+        self.assertIn(products[product_ids[0]]["name"], caption)
+        self.assertIn(products[product_ids[1]]["name"], caption)
+        bot.send_media_group.assert_not_awaited()
+        bot.send_message.assert_not_awaited()
 
     async def test_partial_admin_delivery_counts_as_notified(self):
-        bot = AsyncMock(side_effect=[None, RuntimeError("second admin unavailable")])
+        bot = SimpleNamespace(
+            send_photo=AsyncMock(side_effect=[None, RuntimeError("second admin unavailable")]),
+            send_message=AsyncMock(),
+        )
 
         sent = await notify_admin(bot, "9001, 9002", "ORDER2", self.make_order(), 123)
 
         self.assertTrue(sent)
-        self.assertEqual(bot.send_message.await_count, 2)
+        self.assertEqual(bot.send_photo.await_count, 2)
+        bot.send_message.assert_awaited_once()
 
 
 if __name__ == "__main__":
