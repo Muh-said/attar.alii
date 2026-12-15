@@ -28,7 +28,7 @@ services:
       - key: DATABASE_PATH
         value: /tmp/attar_orders.sqlite3
       - key: WEBAPP_URL
-        value: https://coffee-telegram-bot-pfih.onrender.com
+        value: https://attar-alii-telegram-bot.onrender.com
       - key: SHEET_ID
         sync: false
       - key: GOOGLE_SERVICE_ACCOUNT_JSON
