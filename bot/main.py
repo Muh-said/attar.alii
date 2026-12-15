@@ -29,6 +29,7 @@ ROOT = Path(__file__).resolve().parents[1]
 load_dotenv(ROOT / ".env")
 
 from bot.keyboards import main_menu_keyboard
+from bot.greetings import build_greeting_message
 from bot.catalog import PRODUCTS
 from bot.business_hours import closed_message
 from bot.business_features import router as business_features_router
@@ -154,38 +155,61 @@ async def show_menu(message: Message, state: FSMContext, database_path: Path) ->
     customer = message.from_user
     if customer is None:
         return
+    profile = get_customer_by_telegram(database_path, customer.id)
+    language = str(profile.get("language", "uz")) if profile else (
+        "ru" if customer.language_code == "ru" else "uz"
+    )
+    greeting = build_greeting_message(
+        str(profile.get("name") or customer.first_name or "") if profile else customer.first_name or "",
+        language,
+    )
     courier = is_courier(database_path, customer.id)
     admin = is_admin(database_path, customer.id)
     if courier:
         await state.clear()
         await message.answer(
-            "Xush kelibsiz, kuryer!",
-            reply_markup=main_menu_keyboard(WEBAPP_URL, is_admin=admin, is_courier=True),
+            greeting,
+            reply_markup=main_menu_keyboard(
+                WEBAPP_URL,
+                is_admin=admin,
+                is_courier=True,
+                language=language,
+            ),
+            parse_mode="HTML",
         )
         return
-    profile = get_customer_by_telegram(database_path, customer.id)
-    language = str(profile.get("language", "uz")) if profile else (
-        "ru" if customer.language_code == "ru" else "uz"
-    )
     if profile is None:
         await state.set_state(RegistrationState.contact)
         await message.answer(
-            "Поделитесь номером телефона для регистрации." if language == "ru" else "Ro'yxatdan o'tish uchun telefon raqamingizni ulashing.",
+            greeting + "\n\n" + (
+                "Поделитесь номером телефона для регистрации."
+                if language == "ru"
+                else "Ro'yxatdan o'tish uchun telefon raqamingizni ulashing."
+            ),
             reply_markup=ReplyKeyboardMarkup(
                 keyboard=[[KeyboardButton(text="📱 Raqamni ulashish", request_contact=True)]],
                 resize_keyboard=True,
                 one_time_keyboard=True,
             ),
+            parse_mode="HTML",
         )
         return
     if not profile["name"]:
         await state.set_state(RegistrationState.name)
-        await message.answer("Введите имя (1–100 символов)." if language == "ru" else "Ismingizni yuboring (1-100 belgi).")
+        await message.answer(
+            greeting + "\n\n" + (
+                "Введите имя (1–100 символов)."
+                if language == "ru"
+                else "Ismingizni yuboring (1-100 belgi)."
+            ),
+            parse_mode="HTML",
+        )
         return
     await state.clear()
     await message.answer(
-        f"Добро пожаловать, {profile['name']}! Выберите действие в меню." if language == "ru" else f"Xush kelibsiz, {profile['name']}! Buyurtma uchun quyidagi tugmalardan foydalaning.",
+        greeting,
         reply_markup=main_menu_keyboard(WEBAPP_URL, is_admin=admin, is_courier=courier, language=language),
+        parse_mode="HTML",
     )
 
 
@@ -220,13 +244,14 @@ async def receive_registration_contact(
     if profile["name"]:
         await state.clear()
         await message.answer(
-            f"Добро пожаловать, {profile['name']}!" if language == "ru" else f"Xush kelibsiz, {profile['name']}!",
+            build_greeting_message(str(profile["name"]), language),
             reply_markup=main_menu_keyboard(
                 WEBAPP_URL,
                 is_admin=is_admin(database_path, customer.id),
                 is_courier=is_courier(database_path, customer.id),
                 language=language,
             ),
+            parse_mode="HTML",
         )
     else:
         await state.set_state(RegistrationState.name)
@@ -249,13 +274,14 @@ async def receive_registration_name(
     language = str(profile.get("language", "uz")) if profile else "uz"
     await state.clear()
     await message.answer(
-        f"Добро пожаловать, {name}! Выберите действие в меню." if language == "ru" else f"Xush kelibsiz, {name}! Buyurtma uchun quyidagi tugmalardan foydalaning.",
+        build_greeting_message(name, language),
         reply_markup=main_menu_keyboard(
             WEBAPP_URL,
             is_admin=is_admin(database_path, customer.id),
             is_courier=is_courier(database_path, customer.id),
             language=language,
         ),
+        parse_mode="HTML",
     )
 
 

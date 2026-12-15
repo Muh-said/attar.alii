@@ -50,6 +50,7 @@ const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (character) => (
 }[character]));
 const money = (amount) => `${new Intl.NumberFormat(currentLocaleInfo().number).format(amount)} ${currentLocaleInfo().currency}`;
 const grid = document.querySelector("#product-grid");
+const heroArt = document.querySelector("#hero-art");
 const cartBar = document.querySelector("#cart-bar");
 const overlay = document.querySelector("#overlay");
 const naborOverlay = document.querySelector("#nabor-overlay");
@@ -73,6 +74,10 @@ const nabors = loadNabors();
 const naborDraft = { paidIds: [], freeId: null, query: "" };
 const telegramWebApp = window.Telegram?.WebApp;
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const HERO_IMAGE_ROTATION_MS = 30_000;
+const HERO_IMAGE_REFRESH_MS = 5 * 60_000;
+let heroImagePool = [];
+let heroImageIndex = -1;
 let toastTimer;
 let closeTimer;
 let checkoutIdempotencyKey = null;
@@ -230,6 +235,50 @@ function saveNabors() {
   try { localStorage.setItem("attar-nabors", JSON.stringify(nabors)); } catch { /* storage may be unavailable */ }
 }
 
+function setHeroImagePool(products) {
+  const currentProductId = heroArt.dataset.productId;
+  heroImagePool = products
+    .filter((product) => product && typeof product.id === "string" && typeof product.name === "string"
+      && typeof product.image === "string" && product.image)
+    .map(({ id, name, image }) => ({ id, name, image }));
+  heroImageIndex = heroImagePool.findIndex((product) => product.id === currentProductId);
+}
+
+function rotateHeroImage() {
+  if (document.hidden || heroImagePool.length < 2) return;
+  heroImageIndex = (heroImageIndex + 1) % heroImagePool.length;
+  const product = heroImagePool[heroImageIndex];
+  if (product.id === heroArt.dataset.productId) return;
+
+  const preload = new Image();
+  preload.onload = () => {
+    heroArt.classList.add("is-switching");
+    window.setTimeout(() => {
+      heroArt.src = product.image;
+      heroArt.alt = product.name;
+      heroArt.dataset.productId = product.id;
+      requestAnimationFrame(() => heroArt.classList.remove("is-switching"));
+    }, reduceMotion ? 0 : 160);
+  };
+  preload.src = product.image;
+}
+
+async function refreshHeroImagePool() {
+  try {
+    const response = await fetch("/api/products", { cache: "no-store" });
+    const result = await response.json();
+    if (response.ok && Array.isArray(result.products)) {
+      const availableProducts = result.products.filter((product) =>
+        product && product.is_available !== false && typeof product.id === "string"
+        && typeof product.name === "string"
+        && typeof product.image === "string"
+        && (product.image.startsWith("/api/products/") || product.image.startsWith("/assets/")),
+      );
+      setHeroImagePool(availableProducts);
+    }
+  } catch { /* keep the last known image pool while offline */ }
+}
+
 async function loadProductCatalog() {
   try {
     const response = await fetch("/api/products", { cache: "no-store" });
@@ -245,6 +294,7 @@ async function loadProductCatalog() {
         image: typeof product.image === "string" && (product.image.startsWith("/api/products/") || product.image.startsWith("/assets/")) ? product.image : "",
       }));
       PRODUCTS = products;
+      setHeroImagePool(products);
     }
   } catch { /* use the bundled catalog when the API is unavailable */ }
   const availableIds = new Set(PRODUCTS.map((product) => product.id));
@@ -857,6 +907,13 @@ function applyColorScheme() {
 }
 
 loadProductCatalog().finally(applyLocale);
+window.setInterval(rotateHeroImage, HERO_IMAGE_ROTATION_MS);
+window.setInterval(() => {
+  if (!document.hidden) refreshHeroImagePool();
+}, HERO_IMAGE_REFRESH_MS);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) refreshHeroImagePool();
+});
 telegramWebApp?.onEvent?.("themeChanged", applyColorScheme);
 systemColorScheme.addEventListener?.("change", applyColorScheme);
 telegramWebApp?.ready();

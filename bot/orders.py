@@ -17,6 +17,7 @@ class OrderLine:
     quantity: int
     unit_price: int
     size_ml: int = 10
+    image_ref: str = ""
 
 
 @dataclass(frozen=True)
@@ -105,6 +106,11 @@ def build_order(
                 quantity=quantity,
                 unit_price=price,
                 size_ml=size_ml,
+                    image_ref=str(
+                        product.get("photo_file_id")
+                        or product.get("image")
+                        or PRODUCTS.get(product_id, {}).get("image", "")
+                    ),
             )
         )
 
@@ -135,6 +141,11 @@ def build_order(
                     quantity=1,
                     unit_price=price_10,
                     size_ml=10,
+                            image_ref=str(
+                                product.get("photo_file_id")
+                                or product.get("image")
+                                or PRODUCTS.get(pid, {}).get("image", "")
+                            ),
                 )
             )
         free_product = catalog[free_id]
@@ -148,6 +159,11 @@ def build_order(
                 quantity=1,
                 unit_price=0,
                 size_ml=10,
+                            image_ref=str(
+                                free_product.get("photo_file_id")
+                                or free_product.get("image")
+                                or PRODUCTS.get(free_id, {}).get("image", "")
+                            ),
             )
         )
 

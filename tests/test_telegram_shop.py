@@ -16,6 +16,7 @@ from zoneinfo import ZoneInfo
 from bot.catalog import PRODUCTS
 from bot.business_features import repeat_last_order, send_broadcast
 from bot.business_hours import closed_message
+from bot.greetings import build_greeting_message, greeting_period
 from bot.geocoding import reverse_geocode
 from bot.keyboards import main_menu_keyboard
 from bot.main import InvalidInitData, api_config, api_create_order, api_product_image, api_products, normalize_phone, save_and_notify_order, validate_telegram_init_data, version_webapp_url
@@ -67,6 +68,33 @@ class BusinessHoursTests(unittest.TestCase):
 
         self.assertIsNone(closed_message(schedule="22:00-06:00", timezone_name="UTC", now=late_night))
         self.assertIsNone(closed_message(schedule="", timezone_name="UTC", now=midday))
+
+
+class TimeGreetingTests(unittest.TestCase):
+    def test_time_windows_include_exact_boundaries(self):
+        cases = [
+            (0, 59, "night"),
+            (1, 0, "morning"),
+            (8, 59, "morning"),
+            (9, 0, "day"),
+            (12, 59, "day"),
+            (13, 0, "night"),
+            (23, 59, "night"),
+        ]
+        for hour, minute, expected in cases:
+            with self.subTest(hour=hour, minute=minute):
+                now = datetime(2026, 12, 16, hour, minute, tzinfo=ZoneInfo("Asia/Tashkent"))
+                self.assertEqual(greeting_period(now, "Asia/Tashkent"), expected)
+
+    def test_greeting_has_formatted_social_links_and_escaped_name(self):
+        now = datetime(2026, 12, 16, 9, 0, tzinfo=ZoneInfo("Asia/Tashkent"))
+
+        message = build_greeting_message("<Ali>", "uz", now, "Asia/Tashkent")
+
+        self.assertIn("Xayrli kun, &lt;Ali&gt;!", message)
+        self.assertIn("https://t.me/Attar_sh_uz", message)
+        self.assertIn("https://www.instagram.com/attar_alii_uz/", message)
+        self.assertIn("+998 93 199 59 10", message)
 
 
 class AdminNotificationTests(unittest.IsolatedAsyncioTestCase):
@@ -445,6 +473,9 @@ class MiniAppFrontendTests(unittest.TestCase):
         self.assertIn('fetch("/api/orders"', app_js)
         self.assertIn("X-Telegram-Init-Data", app_js)
         self.assertNotIn("telegram.sendData", app_js)
+        self.assertIn("HERO_IMAGE_ROTATION_MS", app_js)
+        self.assertIn("HERO_IMAGE_REFRESH_MS", app_js)
+        self.assertIn("setHeroImagePool(availableProducts)", app_js)
 
 
 class AdminNotificationTests(unittest.IsolatedAsyncioTestCase):
@@ -488,6 +519,61 @@ class AdminNotificationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(bot.send_message.await_args.args[0], 9001)
         self.assertEqual(bot.send_message.await_args.kwargs["parse_mode"], "HTML")
         self.assertIn("ORDER1", bot.send_message.await_args.args[1])
+
+    async def test_admin_gets_bundled_product_photo_with_order(self):
+        bot = AsyncMock()
+
+        sent = await notify_admin(bot, "9001", "ORDER3", self.make_order(), 123)
+
+        self.assertTrue(sent)
+        bot.send_photo.assert_awaited_once()
+        self.assertTrue(Path(bot.send_photo.await_args.kwargs["photo"].path).is_file())
+        bot.send_message.assert_awaited_once()
+
+    async def test_admin_gets_uploaded_telegram_product_photo(self):
+        products = {
+            "gaba": {
+                "name": "Gaba",
+                "prices": {"10": 250000},
+                "photo_file_id": "telegram-photo-file-id",
+            }
+        }
+        order = build_order({
+            "items": [{"id": "gaba", "quantity": 1}],
+            "name": "Ali", "phone": "+998901234567", "fulfillment": "pickup",
+            "address": "", "note": "",
+        }, products=products)
+        bot = AsyncMock()
+
+        sent = await notify_admin(bot, "9001", "ORDER4", order, 123)
+
+        self.assertTrue(sent)
+        self.assertEqual(
+            bot.send_photo.await_args.kwargs["photo"], "telegram-photo-file-id"
+        )
+
+    async def test_multiple_products_are_sent_as_an_album(self):
+        products = {
+            product_id: {
+                "name": product["name"],
+                "prices": product["prices"],
+                "photo_file_id": product["image"],
+            }
+            for product_id, product in list(PRODUCTS.items())[:2]
+        }
+        product_ids = list(products)
+        order = build_order({
+            "items": [{"id": product_id, "quantity": 1} for product_id in product_ids],
+            "name": "Ali", "phone": "+998901234567", "fulfillment": "pickup",
+            "address": "", "note": "",
+        }, products=products)
+        bot = AsyncMock()
+
+        sent = await notify_admin(bot, "9001", "ORDER5", order, 123)
+
+        self.assertTrue(sent)
+        bot.send_media_group.assert_awaited_once()
+        self.assertEqual(len(bot.send_media_group.await_args.kwargs["media"]), 2)
 
     async def test_partial_admin_delivery_counts_as_notified(self):
         bot = AsyncMock(side_effect=[None, RuntimeError("second admin unavailable")])
