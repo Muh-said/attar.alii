@@ -362,7 +362,7 @@ async def save_and_notify_order(
             order.address,
         )
     invoice_sent = False
-    if order.payment_method == "telegram":
+    if order.payment_method == "telegram" and admin_notified:
         try:
             invoice_sent = await send_order_invoice(
                 bot, DATABASE_PATH, order_id, telegram_id, order.total
@@ -535,6 +535,16 @@ async def api_create_order(request: web.Request) -> web.Response:
         order_id, total, admin_status, invoice_sent = await save_and_notify_order(
             bot, payload, telegram_user
         )
+        if not admin_status:
+            return web.json_response(
+                {
+                    "ok": False,
+                    "error": "admin_notification_failed",
+                    "order_id": order_id,
+                    "admin_notified": False,
+                },
+                status=503,
+            )
         return web.json_response(
             {
                 "ok": True,

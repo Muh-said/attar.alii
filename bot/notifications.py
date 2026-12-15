@@ -52,7 +52,7 @@ async def notify_admin(
         )
         return False
 
-    all_notified = True
+    any_notified = False
     for chat_id in chat_ids:
         try:
             await bot.send_message(
@@ -61,11 +61,11 @@ async def notify_admin(
                 parse_mode="HTML",
                 reply_markup=_order_keyboard(order_id, order),
             )
+            any_notified = True
         except Exception:
-            all_notified = False
             logger.exception(
                 "Could not deliver order #%s to one configured admin chat. "
                 "Ensure the admin has started this bot and the ID is correct.",
                 order_id,
             )
-    return all_notified
+    return any_notified

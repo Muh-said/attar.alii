@@ -31,6 +31,13 @@ const profileChoiceCopy = {
   en: { question: "Use the details saved in the bot?", yes: "Yes, use bot details", custom: "Enter another name or phone" },
   zh: { question: "使用机器人中保存的信息吗？", yes: "是，使用机器人信息", custom: "输入其他姓名或电话" },
 };
+const adminNotificationCopy = {
+  "uz-Cyrl": "Буюртма #{id} сақланди, аммо админга хабар бормади. Сават сақланди. Қайта уриниб кўринг.",
+  uz: "Buyurtma #{id} saqlandi, lekin adminga xabar bormadi. Savat saqlandi. Qayta urinib ko‘ring.",
+  ru: "Заказ #{id} сохранён, но администратор не получил уведомление. Корзина сохранена. Попробуйте ещё раз.",
+  en: "Order #{id} was saved, but no admin was notified. Your cart is preserved. Please retry.",
+  zh: "订单 #{id} 已保存，但管理员未收到通知。购物车已保留，请重试。",
+};
 function applyProfileChoiceCopy() {
   const copy = profileChoiceCopy[currentLocale] || profileChoiceCopy.uz;
   document.querySelectorAll("[data-profile-text]").forEach((element) => {
@@ -790,6 +797,10 @@ form.addEventListener("submit", async (event) => {
     const result = await response.json();
 
     if (!response.ok || !result.ok) {
+      if (result.error === "admin_notification_failed") {
+        const message = adminNotificationCopy[currentLocale] || adminNotificationCopy.uz;
+        throw new Error(message.replace("{id}", String(result.order_id || "")));
+      }
       throw new Error(result.error || t("sendFailed"));
     }
 

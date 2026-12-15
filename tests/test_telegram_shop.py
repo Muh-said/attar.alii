@@ -18,7 +18,7 @@ from bot.business_features import repeat_last_order, send_broadcast
 from bot.business_hours import closed_message
 from bot.geocoding import reverse_geocode
 from bot.keyboards import main_menu_keyboard
-from bot.main import InvalidInitData, api_config, api_product_image, api_products, normalize_phone, save_and_notify_order, validate_telegram_init_data, version_webapp_url
+from bot.main import InvalidInitData, api_config, api_create_order, api_product_image, api_products, normalize_phone, save_and_notify_order, validate_telegram_init_data, version_webapp_url
 from bot.notifications import notify_admin
 from bot.orders import build_order, format_delivery_address
 from bot.order_store import create_product, get_customer_by_telegram, get_products, is_admin, link_customer_phone, list_customer_orders, save_order, set_customer_name
@@ -143,6 +143,29 @@ class WebProfileApiTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(json.loads(response.text)["profile"], {
             "name": "Ali", "phone": "+998901234567"
+        })
+
+
+class WebOrderApiTests(unittest.IsolatedAsyncioTestCase):
+    async def test_order_notification_failure_is_not_reported_as_success(self):
+        request = SimpleNamespace(
+            app={"bot": SimpleNamespace()},
+            headers={"X-Telegram-Init-Data": "signed-init-data"},
+            json=AsyncMock(return_value={"items": []}),
+        )
+
+        with patch("bot.main.validate_telegram_init_data", return_value={"id": 123}), \
+             patch("bot.main.save_and_notify_order", new=AsyncMock(
+                 return_value=("ORDER1", 0, False, False)
+             )):
+            response = await api_create_order(request)
+
+        self.assertEqual(response.status, 503)
+        self.assertEqual(json.loads(response.text), {
+            "ok": False,
+            "error": "admin_notification_failed",
+            "order_id": "ORDER1",
+            "admin_notified": False,
         })
 
 
@@ -465,6 +488,14 @@ class AdminNotificationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(bot.send_message.await_args.args[0], 9001)
         self.assertEqual(bot.send_message.await_args.kwargs["parse_mode"], "HTML")
         self.assertIn("ORDER1", bot.send_message.await_args.args[1])
+
+    async def test_partial_admin_delivery_counts_as_notified(self):
+        bot = AsyncMock(side_effect=[None, RuntimeError("second admin unavailable")])
+
+        sent = await notify_admin(bot, "9001, 9002", "ORDER2", self.make_order(), 123)
+
+        self.assertTrue(sent)
+        self.assertEqual(bot.send_message.await_count, 2)
 
 
 if __name__ == "__main__":
