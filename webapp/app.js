@@ -441,12 +441,12 @@ function showToast(message) {
 }
 
 document.addEventListener("click", (event) => {
-  const sizeButton = event.target.closest("[data-size]");
+  const sizeButton = event.target.closest(".size-option");
   if (sizeButton) {
     const { size: id, value } = sizeButton.dataset;
     selectedSizes[id] = value;
     const card = sizeButton.closest(".product-card");
-    card.querySelectorAll("[data-size]").forEach((button) => {
+    card.querySelectorAll(".size-option").forEach((button) => {
       const selected = button === sizeButton;
       button.classList.toggle("active", selected);
       button.setAttribute("aria-pressed", String(selected));
@@ -679,8 +679,8 @@ function validateCheckout() {
   const phone = document.querySelector("#customer-phone");
   const address = document.querySelector("#customer-address");
   const houseNumber = document.querySelector("#house-number");
-  name.setCustomValidity(name.value.trim() ? "" : t("noName"));
-  phone.setCustomValidity(!phone.value.trim() ? t("noName") : /^[+0-9()\- ]{9,20}$/.test(phone.value.trim()) ? "" : t("badPhone"));
+  if (name.required) name.setCustomValidity(name.value.trim() ? "" : t("noName"));
+  if (phone.required) phone.setCustomValidity(!phone.value.trim() ? t("noName") : /^[+0-9()\- ]{9,20}$/.test(phone.value.trim()) ? "" : t("badPhone"));
   if (address.required) address.setCustomValidity(address.value.trim() ? "" : t("noName"));
   if (houseNumber.required) houseNumber.setCustomValidity(houseNumber.value.trim() ? "" : t("houseNumberRequired"));
   const valid = form.reportValidity();

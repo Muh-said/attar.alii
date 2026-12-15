@@ -279,7 +279,7 @@ class TelegramShopKeyboardTests(unittest.TestCase):
     def test_webapp_url_busts_telegram_cache_and_preserves_existing_query(self):
         self.assertEqual(
             version_webapp_url("https://attar.example.uz/?source=bot&ui=old"),
-            "https://attar.example.uz/?source=bot&ui=attar-ui-2",
+            "https://attar.example.uz/?source=bot&ui=attar-ui-3",
         )
 
     def test_persistent_main_keyboard_keeps_only_chat_order_button(self):
