@@ -1,0 +1,107 @@
+[
+  {
+    "id": "louis-vuitton-limmensite",
+    "name": "LOUIS VUITTON L’IMMENSITÉ",
+    "gender": null,
+    "prices": {"10": 200000, "20": 400000, "30": 750000, "50": 1300000, "100": 2300000},
+    "image": "/assets/products/5262840362751961182_121.jpg"
+  },
+  {
+    "id": "louis-vuitton-symphony",
+    "name": "Louis Vuitton Symphony",
+    "gender": null,
+    "prices": {"10": 300000, "20": 550000, "30": 1200000, "50": 2200000, "100": 4300000},
+    "image": "/assets/products/2.jpg"
+  },
+  {
+    "id": "malikula-020",
+    "name": "Malikula 020",
+    "gender": null,
+    "prices": {"10": 200000, "20": 400000, "30": 750000, "50": 1300000, "100": 2300000},
+    "image": "/assets/products/3.jpg"
+  },
+  {
+    "id": "louis-vuitton-ombre-nomade",
+    "name": "Louis Vuitton Ombre Nomade",
+    "gender": null,
+    "prices": {"10": 300000, "20": 550000, "30": 1200000, "50": 2200000, "100": 4300000},
+    "image": "/assets/products/4.jpg"
+  },
+  {
+    "id": "hibiscus-mahajad",
+    "name": "Hibiscus Mahajad",
+    "gender": null,
+    "prices": {"10": 300000, "20": 550000, "30": 1200000, "50": 2200000, "100": 4300000},
+    "image": "/assets/products/5.jpg"
+  },
+  {
+    "id": "blue-talisman",
+    "name": "Blue Talisman",
+    "gender": null,
+    "prices": {"10": 250000, "20": 450000, "30": 800000, "50": 1300000, "100": 2300000},
+    "image": "/assets/products/6.jpg"
+  },
+  {
+    "id": "gaba",
+    "name": "Gaba",
+    "gender": "unisex",
+    "prices": {"10": 250000, "20": 450000, "30": 700000, "50": 1100000, "100": 2000000},
+    "image": "/assets/products/7.jpg"
+  },
+  {
+    "id": "creed-absolu-aventus",
+    "name": "Creed Absolu Aventus",
+    "gender": "men",
+    "prices": {"10": 280000, "20": 550000, "30": 800000, "50": 1200000, "100": 2350000},
+    "image": "/assets/products/8.jpg"
+  },
+  {
+    "id": "eagle-sport",
+    "name": "Eagle Sport",
+    "gender": "women",
+    "prices": {"10": 270000, "20": 500000, "30": 740000, "50": 1150000, "100": 2200000},
+    "image": "/assets/products/9.jpg"
+  },
+  {
+    "id": "intrigue",
+    "name": "Intrigue",
+    "gender": null,
+    "prices": {"10": 200000, "20": 400000, "30": 700000, "50": 1000000, "100": 2000000},
+    "image": "/assets/products/10.jpg"
+  },
+  {
+    "id": "maison-crivelli",
+    "name": "Maison Crivelli",
+    "gender": "unisex",
+    "prices": {"10": 350000, "20": 650000, "30": 950000, "50": 1500000, "100": 2900000},
+    "image": "/assets/products/11.jpg"
+  },
+  {
+    "id": "roja-lost-in-paris",
+    "name": "Roja — Lost in Paris",
+    "gender": "unisex",
+    "prices": {"10": 600000, "20": 1100000, "30": 1600000, "50": 2500000, "100": 5000000},
+    "image": "/assets/products/12.jpg"
+  },
+  {
+    "id": "clive-christian-strange-heavens-out-of-the-blue",
+    "name": "Clive Christian — Strange Heavens Out of the Blue",
+    "gender": "unisex",
+    "prices": {"10": 400000, "20": 750000, "30": 1050000, "50": 1700000, "100": 3000000},
+    "image": "/assets/products/13.jpg"
+  },
+  {
+    "id": "clive-christian-inox",
+    "name": "Clive Christian — INOX",
+    "gender": null,
+    "prices": {"10": 700000, "20": 1300000, "30": 1900000, "50": 3000000, "100": 5000000},
+    "image": "/assets/products/14.jpg"
+  },
+  {
+    "id": "louis-vuitton-moon-tale",
+    "name": "Louis Vuitton — Moon Tale",
+    "gender": "unisex",
+    "prices": {"10": 270000, "20": 500000, "30": 700000, "50": 1100000, "100": 2000000},
+    "image": "/assets/products/15.jpg"
+  }
+]

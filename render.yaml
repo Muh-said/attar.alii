@@ -1,0 +1,35 @@
+services:
+  - type: web
+    name: attar-alii-telegram-bot
+    runtime: python
+    region: frankfurt
+    plan: free
+    autoDeploy: true
+    buildCommand: pip install -r requirements.txt
+    startCommand: python -m bot.main
+    healthCheckPath: /health
+    envVars:
+      - key: BOT_TOKEN
+        sync: false
+      - key: ADMIN_CHAT_ID
+        value: "8770407136,5002825700"
+      - key: ADMIN_IDS
+        value: "8770407136,5002825700"
+      - key: TENANT_ID
+        value: default
+      - key: GOOGLE_GEOCODING_API_KEY
+        sync: false
+      - key: PAYMENT_PROVIDER_TOKEN
+        sync: false
+      - key: PAYMENT_CURRENCY
+        value: UZS
+      - key: PAYMENT_MINOR_UNIT
+        value: "100"
+      - key: DATABASE_PATH
+        value: /tmp/attar_orders.sqlite3
+      - key: WEBAPP_URL
+        value: https://coffee-telegram-bot-pfih.onrender.com
+      - key: SHEET_ID
+        sync: false
+      - key: GOOGLE_SERVICE_ACCOUNT_JSON
+        sync: false

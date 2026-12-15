@@ -1,0 +1,1 @@
+"""Attar Alii ordering Telegram bot."""
