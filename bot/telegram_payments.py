@@ -1,3 +1,4 @@
+import asyncio
 import os
 import re
 from pathlib import Path
@@ -108,5 +109,5 @@ async def record_successful_payment(message: Message, database_path: Path) -> No
     if result is None:
         await message.answer("To'lovni bog'lay olmadim. Buyurtma raqamini admin'ga yuboring.")
         return
-    await sync_order_reports(database_path)
+    asyncio.create_task(sync_order_reports(database_path))
     await message.answer(f"✅ #{order_id} buyurtma uchun to'lov qabul qilindi. Rahmat!")

@@ -238,6 +238,12 @@ class OrderStoreTests(unittest.TestCase):
         self.assertEqual(get_products(self.database_path)[product_id]["price"], 25000)
         self.assertTrue(update_product(self.database_path, product_id, "price", 27000))
         self.assertEqual(get_products(self.database_path)[product_id]["price"], 27000)
+
+    def test_catalog_cache_updates_after_product_mutation(self):
+        product_id = create_product(self.database_path, "Cached", 30000, "", "file-id", 99)
+        self.assertEqual(get_products(self.database_path)[product_id]["name"], "Cached")
+        self.assertTrue(update_product(self.database_path, product_id, "name", "Updated"))
+        self.assertEqual(get_products(self.database_path)[product_id]["name"], "Updated")
         self.assertTrue(deactivate_product(self.database_path, product_id))
         self.assertNotIn(product_id, get_products(self.database_path))
         self.assertIn(product_id, get_products(self.database_path, active_only=False))

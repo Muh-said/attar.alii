@@ -1,3 +1,4 @@
+import asyncio
 import html
 import uuid
 from collections.abc import Mapping
@@ -759,8 +760,8 @@ async def place_order(
             order.lng,
             order.address,
         )
-    await sync_order_reports(database_path)
-    await record_order_sales(order, f"ID: {customer.id} ({order.customer_name})")
+    asyncio.create_task(sync_order_reports(database_path))
+    asyncio.create_task(record_order_sales(order, f"ID: {customer.id} ({order.customer_name})"))
     admin_notified = await notify_admin(
         bot, admin_chat_id, order_id, order, customer.id
     )

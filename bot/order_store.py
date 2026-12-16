@@ -3,6 +3,7 @@ import json
 import os
 import re
 import sqlite3
+import threading
 import time
 import uuid
 from contextlib import closing
@@ -385,9 +386,23 @@ def record_onboarding_attempt(database_path: Path, telegram_id: int) -> bool:
         return True
 
 
+_PRODUCT_CACHE: dict[tuple[str, bool, bool], dict[str, dict[str, object]]] = {}
+_PRODUCT_CACHE_LOCK = threading.Lock()
+
+
+def invalidate_product_cache(database_path: Path | None = None) -> None:
+    with _PRODUCT_CACHE_LOCK:
+        _PRODUCT_CACHE.clear()
+
+
 def get_products(
     database_path: Path, *, active_only: bool = True, available_only: bool = True
 ) -> dict[str, dict[str, object]]:
+    cache_key = (str(database_path.resolve()), active_only, available_only)
+    with _PRODUCT_CACHE_LOCK:
+        cached = _PRODUCT_CACHE.get(cache_key)
+    if cached is not None:
+        return {product_id: dict(product) for product_id, product in cached.items()}
     database_path.parent.mkdir(parents=True, exist_ok=True)
     with closing(sqlite3.connect(database_path)) as connection, connection:
         ensure_schema(connection)
@@ -397,10 +412,13 @@ def get_products(
         if available_only:
             query += " AND is_available = 1"
         rows = connection.execute(query + " ORDER BY created_at, product_id", (TENANT_ID,))
-        return {
+        products = {
             str(row[0]): {"name": str(row[1]), "price": int(row[2]), "prices": _decode_prices(str(row[3]), int(row[2])), "gender": str(row[4]) or None, "description": str(row[5]), "photo_file_id": str(row[6]), "is_available": bool(row[7])}
             for row in rows
         }
+        with _PRODUCT_CACHE_LOCK:
+            _PRODUCT_CACHE[cache_key] = {product_id: dict(product) for product_id, product in products.items()}
+        return {product_id: dict(product) for product_id, product in products.items()}
 
 
 def _decode_prices(prices_json: str, fallback_price: int) -> dict[str, int]:
@@ -430,6 +448,7 @@ def create_product(
                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (TENANT_ID, product_id, name, base_price, json.dumps(product_prices), gender or "", description, photo_file_id, created_by),
         )
+    invalidate_product_cache(database_path)
     return product_id
 
 
@@ -451,16 +470,20 @@ def update_product(database_path: Path, product_id: str, field: str, value: str 
                 "UPDATE products SET prices_json = ?, price = ?, updated_at = CURRENT_TIMESTAMP WHERE tenant_id = ? AND product_id = ? AND is_active = 1",
                 (encoded_prices, base_price, TENANT_ID, product_id),
             )
-            return cursor.rowcount == 1
-    if field == "gender" and value not in {"", "men", "women", "unisex"}:
-        return False
-    with closing(sqlite3.connect(database_path)) as connection, connection:
-        ensure_schema(connection)
-        cursor = connection.execute(
-            f"UPDATE products SET {field} = ?, updated_at = CURRENT_TIMESTAMP WHERE tenant_id = ? AND product_id = ? AND is_active = 1",
-            (value, TENANT_ID, product_id),
-        )
-        return cursor.rowcount == 1
+            updated = cursor.rowcount == 1
+    else:
+        if field == "gender" and value not in {"", "men", "women", "unisex"}:
+            return False
+        with closing(sqlite3.connect(database_path)) as connection, connection:
+            ensure_schema(connection)
+            cursor = connection.execute(
+                f"UPDATE products SET {field} = ?, updated_at = CURRENT_TIMESTAMP WHERE tenant_id = ? AND product_id = ? AND is_active = 1",
+                (value, TENANT_ID, product_id),
+            )
+            updated = cursor.rowcount == 1
+    if updated:
+        invalidate_product_cache(database_path)
+    return updated
 
 
 def deactivate_product(database_path: Path, product_id: str) -> bool:
@@ -470,7 +493,10 @@ def deactivate_product(database_path: Path, product_id: str) -> bool:
             "UPDATE products SET is_active = 0, updated_at = CURRENT_TIMESTAMP WHERE tenant_id = ? AND product_id = ? AND is_active = 1",
             (TENANT_ID, product_id),
         )
-        return cursor.rowcount == 1
+        updated = cursor.rowcount == 1
+    if updated:
+        invalidate_product_cache(database_path)
+    return updated
 
 
 def set_product_availability(database_path: Path, product_id: str, available: bool) -> bool:
@@ -480,7 +506,10 @@ def set_product_availability(database_path: Path, product_id: str, available: bo
             "UPDATE products SET is_available = ?, updated_at = CURRENT_TIMESTAMP WHERE tenant_id = ? AND product_id = ? AND is_active = 1",
             (int(available), TENANT_ID, product_id),
         )
-        return cursor.rowcount == 1
+        updated = cursor.rowcount == 1
+    if updated:
+        invalidate_product_cache(database_path)
+    return updated
 
 
 def list_customer_orders(database_path: Path, user_id: int, page: int = 0) -> list[dict[str, object]]:

@@ -37,6 +37,14 @@ from bot.customer_features import router as customer_features_router
 from bot.google_sheets import record_order_sales, retry_pending_order_reports, sync_order_reports
 from bot.notifications import notify_admin, parse_admin_chat_ids
 from bot.orders import InvalidOrder, build_order, format_delivery_address, format_price
+
+_PRODUCT_IMAGE_CACHE: dict[str, bytes] = {}
+_PRODUCT_IMAGE_CACHE_MAX = 100
+
+
+def schedule_post_order_tasks(order: Any, telegram_id: int, customer_name: str) -> None:
+    asyncio.create_task(sync_order_reports(DATABASE_PATH))
+    asyncio.create_task(record_order_sales(order, f"ID: {telegram_id} ({customer_name})"))
 from bot.order_store import (
     add_saved_address,
     get_customer_by_telegram,
@@ -374,8 +382,7 @@ async def save_and_notify_order(
     )
     if is_loyalty_reward_order(DATABASE_PATH, order_id):
         order = replace(order, total=0, payment_method="on_receipt", loyalty_reward=True)
-    await sync_order_reports(DATABASE_PATH)
-    await record_order_sales(order, f"ID: {telegram_id} ({order.customer_name})")
+    schedule_post_order_tasks(order, telegram_id, order.customer_name)
     admin_notified = await notify_admin(
         bot, ADMIN_CHAT_ID, order_id, order, telegram_id
     )
@@ -454,8 +461,7 @@ async def receive_order(message: Message, bot: Bot) -> None:
             order.lng,
             order.address,
         )
-    await sync_order_reports(DATABASE_PATH)
-    await record_order_sales(order, f"ID: {customer.id} ({order.customer_name})")
+    schedule_post_order_tasks(order, customer.id, order.customer_name)
     admin_notified = await notify_admin(
         bot, ADMIN_CHAT_ID, order_id, order, customer.id
     )
@@ -524,11 +530,22 @@ async def api_products(request: web.Request) -> web.Response:
             "image": image,
             "is_available": bool(product.get("is_available", True)),
         })
-    return web.json_response({"products": response_products})
+    return web.json_response(
+        {"products": response_products},
+        headers={"Cache-Control": "public, max-age=30"},
+    )
 
 
 async def api_product_image(request: web.Request) -> web.Response:
-    product = get_products(DATABASE_PATH).get(request.match_info["product_id"])
+    product_id = request.match_info["product_id"]
+    cached = _PRODUCT_IMAGE_CACHE.get(product_id)
+    if cached is not None:
+        return web.Response(
+            body=cached,
+            content_type="image/jpeg",
+            headers={"Cache-Control": "public, max-age=86400"},
+        )
+    product = get_products(DATABASE_PATH).get(product_id)
     photo_id = str(product.get("photo_file_id", "")) if product else ""
     if not photo_id or photo_id.startswith(("https://", "/assets/")):
         raise web.HTTPNotFound()
@@ -538,15 +555,21 @@ async def api_product_image(request: web.Request) -> web.Response:
         raise web.HTTPNotFound()
     image = BytesIO()
     await bot.download_file(telegram_file.file_path, destination=image)
+    image_bytes = image.getvalue()
+    if len(_PRODUCT_IMAGE_CACHE) >= _PRODUCT_IMAGE_CACHE_MAX:
+        _PRODUCT_IMAGE_CACHE.pop(next(iter(_PRODUCT_IMAGE_CACHE)))
+    _PRODUCT_IMAGE_CACHE[product_id] = image_bytes
     return web.Response(
-        body=image.getvalue(),
+        body=image_bytes,
         content_type="image/jpeg",
-        headers={"Cache-Control": "public, max-age=3600"},
+        headers={"Cache-Control": "public, max-age=86400"},
     )
 
 
 async def index(request: web.Request) -> web.FileResponse:
-    return web.FileResponse(request.app["index_path"])
+    response = web.FileResponse(request.app["index_path"])
+    response.headers["Cache-Control"] = "no-cache"
+    return response
 
 
 async def api_create_order(request: web.Request) -> web.Response:
@@ -611,11 +634,6 @@ async def main() -> None:
         logger.warning("ADMIN_CHAT_ID is empty; order notifications are disabled.")
     elif not parse_admin_chat_ids(ADMIN_CHAT_ID):
         logger.error("ADMIN_CHAT_ID contains no valid numeric chat IDs.")
-    else:
-        try:
-            int(ADMIN_CHAT_ID)
-        except ValueError:
-            logger.error("ADMIN_CHAT_ID must be a numeric Telegram chat ID.")
     if os.getenv("SHEET_ID", "").strip() and not (
         os.getenv("GOOGLE_SERVICE_ACCOUNT_JSON", "").strip()
         or os.getenv("GOOGLE_APPLICATION_CREDENTIALS", "").strip()
