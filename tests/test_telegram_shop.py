@@ -200,6 +200,27 @@ class WebAdminProductApiTests(unittest.IsolatedAsyncioTestCase):
                     item for item in json.loads(listed.text)["products"]
                     if item["id"] == product_id
                 )
+                remove_image_request = SimpleNamespace(
+                    headers={"X-Telegram-Init-Data": "signed-admin"},
+                    match_info={"product_id": product_id},
+                    post=AsyncMock(return_value={
+                        "name": "Updated perfume",
+                        "description": "Updated details",
+                        "gender": "women",
+                        "prices": json.dumps({"10": 150000}),
+                        "is_available": "false",
+                        "image": "",
+                        "remove_image": "true",
+                    }),
+                )
+                removed_image_update = await api_admin_update_product(remove_image_request)
+                after_image_removal = await api_products(SimpleNamespace(headers={
+                    "X-Telegram-Init-Data": "signed-admin"
+                }))
+                removed_product = next(
+                    item for item in json.loads(after_image_removal.text)["products"]
+                    if item["id"] == product_id
+                )
                 deleted = await api_admin_delete_product(SimpleNamespace(
                     headers={"X-Telegram-Init-Data": "signed-admin"},
                     match_info={"product_id": product_id},
@@ -210,6 +231,9 @@ class WebAdminProductApiTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(product["name"], "Updated perfume")
         self.assertEqual(product["prices"], {"10": 150000})
         self.assertFalse(product["is_available"])
+        self.assertTrue(product["image"].startswith("/assets/products/admin-"))
+        self.assertEqual(removed_image_update.status, 200)
+        self.assertEqual(removed_product["image"], "")
         self.assertEqual(deleted.status, 200)
 
     async def test_non_admin_cannot_create_products(self):
