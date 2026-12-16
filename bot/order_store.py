@@ -121,7 +121,23 @@ def ensure_schema(connection: sqlite3.Connection) -> None:
             milestone INTEGER NOT NULL, order_id TEXT NOT NULL,
             PRIMARY KEY(tenant_id, user_id, milestone),
             UNIQUE(tenant_id, order_id)
+        );
+        CREATE TABLE IF NOT EXISTS product_views (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            tenant_id TEXT NOT NULL,
+            event_key TEXT NOT NULL,
+            product_id TEXT NOT NULL,
+            telegram_id INTEGER NOT NULL,
+            user_id INTEGER,
+            viewed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE(tenant_id, event_key)
         );"""
+    )
+    connection.execute(
+        "CREATE INDEX IF NOT EXISTS idx_product_views_product_time ON product_views(tenant_id, product_id, viewed_at)"
+    )
+    connection.execute(
+        "CREATE INDEX IF NOT EXISTS idx_product_views_user ON product_views(tenant_id, user_id)"
     )
     connection.execute(
         "CREATE TABLE IF NOT EXISTS app_migrations (migration_id TEXT PRIMARY KEY, applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)"
@@ -419,6 +435,104 @@ def get_products(
         with _PRODUCT_CACHE_LOCK:
             _PRODUCT_CACHE[cache_key] = {product_id: dict(product) for product_id, product in products.items()}
         return {product_id: dict(product) for product_id, product in products.items()}
+
+
+def record_product_views(
+    database_path: Path,
+    telegram_id: int,
+    events: list[tuple[str, str]],
+) -> int:
+    if not events or str(telegram_id) in _admin_ids():
+        return 0
+    database_path.parent.mkdir(parents=True, exist_ok=True)
+    with closing(sqlite3.connect(database_path)) as connection, connection:
+        ensure_schema(connection)
+        connection.row_factory = sqlite3.Row
+        user = connection.execute(
+            "SELECT u.id, u.role FROM users u JOIN telegram_links l ON l.user_id = u.id AND l.tenant_id = u.tenant_id WHERE l.tenant_id = ? AND l.telegram_id = ?",
+            (TENANT_ID, telegram_id),
+        ).fetchone()
+        if user and str(user["role"]) == "admin":
+            return 0
+        user_id = int(user["id"]) if user else None
+        allowed_products = {
+            str(row[0]) for row in connection.execute(
+                "SELECT product_id FROM products WHERE tenant_id = ? AND is_active = 1 AND is_available = 1",
+                (TENANT_ID,),
+            )
+        }
+        recorded = 0
+        for event_key, product_id in events:
+            if product_id not in allowed_products:
+                continue
+            cursor = connection.execute(
+                "INSERT OR IGNORE INTO product_views (tenant_id, event_key, product_id, telegram_id, user_id) VALUES (?, ?, ?, ?, ?)",
+                (TENANT_ID, event_key, product_id, telegram_id, user_id),
+            )
+            recorded += cursor.rowcount
+        return recorded
+
+
+def get_top_viewed_products(database_path: Path, limit: int = 20) -> list[dict[str, object]]:
+    with closing(sqlite3.connect(database_path)) as connection, connection:
+        ensure_schema(connection)
+        connection.row_factory = sqlite3.Row
+        rows = connection.execute(
+            """SELECT p.product_id, p.name, COUNT(v.id) AS view_count,
+                      COUNT(DISTINCT v.telegram_id) AS viewer_count,
+                      SUM(CASE WHEN v.viewed_at >= datetime('now', '-7 days') THEN 1 ELSE 0 END) AS views_last_7_days
+               FROM products p JOIN product_views v
+                 ON v.tenant_id = p.tenant_id AND v.product_id = p.product_id
+               WHERE p.tenant_id = ? AND p.is_active = 1
+               GROUP BY p.product_id, p.name
+               ORDER BY view_count DESC, views_last_7_days DESC, p.name COLLATE NOCASE
+               LIMIT ?""",
+            (TENANT_ID, max(1, min(limit, 100))),
+        )
+        return [dict(row) for row in rows]
+
+
+def list_admin_users(
+    database_path: Path,
+    *,
+    page: int = 0,
+    page_size: int = 30,
+    search: str = "",
+) -> tuple[list[dict[str, object]], int]:
+    search = search.strip()[:100]
+    where = "u.tenant_id = ?"
+    params: list[object] = [TENANT_ID]
+    if search:
+        where += " AND (u.name LIKE ? OR u.phone LIKE ? OR CAST(l.telegram_id AS TEXT) LIKE ?)"
+        pattern = f"%{search}%"
+        params.extend((pattern, pattern, pattern))
+    size = max(1, min(page_size, 100))
+    offset = max(page, 0) * size
+    with closing(sqlite3.connect(database_path)) as connection, connection:
+        ensure_schema(connection)
+        connection.row_factory = sqlite3.Row
+        total = int(connection.execute(
+            f"SELECT COUNT(*) FROM users u JOIN telegram_links l ON l.user_id = u.id AND l.tenant_id = u.tenant_id WHERE {where}",
+            params,
+        ).fetchone()[0])
+        rows = connection.execute(
+            f"""SELECT u.id, l.telegram_id, u.name, u.phone, u.language, u.role, u.created_at,
+                       COALESCE(o.order_count, 0) AS order_count,
+                       COALESCE(v.view_count, 0) AS view_count
+                FROM users u JOIN telegram_links l ON l.user_id = u.id AND l.tenant_id = u.tenant_id
+                LEFT JOIN (
+                    SELECT tenant_id, user_id, COUNT(*) AS order_count FROM orders
+                    WHERE tenant_id = ? GROUP BY tenant_id, user_id
+                ) o ON o.tenant_id = u.tenant_id AND o.user_id = u.id
+                LEFT JOIN (
+                    SELECT tenant_id, user_id, COUNT(*) AS view_count FROM product_views
+                    WHERE tenant_id = ? AND user_id IS NOT NULL GROUP BY tenant_id, user_id
+                ) v ON v.tenant_id = u.tenant_id AND v.user_id = u.id
+                WHERE {where}
+                ORDER BY u.created_at DESC, u.id DESC LIMIT ? OFFSET ?""",
+            [TENANT_ID, TENANT_ID, *params, size, offset],
+        )
+        return [dict(row) for row in rows], total
 
 
 def _decode_prices(prices_json: str, fallback_price: int) -> dict[str, int]:

@@ -1,5 +1,6 @@
 import hashlib
 import hmac
+from io import BytesIO
 import json
 import os
 import time
@@ -19,7 +20,7 @@ from bot.business_hours import closed_message
 from bot.greetings import build_greeting_message, greeting_period
 from bot.geocoding import reverse_geocode
 from bot.keyboards import main_menu_keyboard
-from bot.main import InvalidInitData, api_config, api_create_order, api_product_image, api_products, normalize_phone, save_and_notify_order, validate_telegram_init_data, version_webapp_url
+from bot.main import InvalidInitData, api_admin_analytics, api_admin_create_product, api_admin_delete_product, api_admin_send_view_report, api_admin_update_product, api_admin_users, api_config, api_create_order, api_product_image, api_products, api_record_product_views, normalize_phone, save_and_notify_order, validate_telegram_init_data, version_webapp_url
 from bot.notifications import notify_admin
 from bot.orders import build_order, format_delivery_address
 from bot.order_store import create_product, get_customer_by_telegram, get_products, is_admin, link_customer_phone, list_customer_orders, save_order, set_customer_name
@@ -143,15 +144,135 @@ class WebProductApiTests(unittest.IsolatedAsyncioTestCase):
                 download_file=AsyncMock(side_effect=download_file),
             )
             request = SimpleNamespace(
-                app={"bot": bot}, match_info={"product_id": product_id}
+                app={"bot": bot}, match_info={"product_id": product_id}, headers={}
             )
             with patch("bot.main.DATABASE_PATH", database_path):
-                products_response = await api_products(SimpleNamespace())
+                products_response = await api_products(SimpleNamespace(headers={}))
                 image_response = await api_product_image(request)
 
             product = next(item for item in json.loads(products_response.text)["products"] if item["id"] == product_id)
             self.assertEqual(product["image"], f"/api/products/{product_id}/image")
             self.assertEqual(image_response.body, b"image-bytes")
+
+
+class WebAdminProductApiTests(unittest.IsolatedAsyncioTestCase):
+    async def test_admin_can_create_update_and_delete_product(self):
+        with TemporaryDirectory() as temp_dir:
+            database_path = Path(temp_dir) / "admin-products.sqlite3"
+            image = SimpleNamespace(
+                filename="perfume.png",
+                content_type="image/png",
+                file=BytesIO(b"\x89PNG\r\n\x1a\nimage-bytes"),
+            )
+            create_request = SimpleNamespace(
+                headers={"X-Telegram-Init-Data": "signed-admin"},
+                post=AsyncMock(return_value={
+                    "name": "New perfume",
+                    "description": "Fresh scent",
+                    "gender": "unisex",
+                    "prices": json.dumps({"10": 100000, "20": 200000}),
+                    "is_available": "true",
+                    "image": image,
+                }),
+            )
+            with patch("bot.main.DATABASE_PATH", database_path), \
+                 patch("bot.main.ROOT", Path(temp_dir)), \
+                 patch("bot.main.authenticated_admin_id", return_value=9001):
+                created = await api_admin_create_product(create_request)
+                product_id = json.loads(created.text)["product_id"]
+                update_request = SimpleNamespace(
+                    headers={"X-Telegram-Init-Data": "signed-admin"},
+                    match_info={"product_id": product_id},
+                    post=AsyncMock(return_value={
+                        "name": "Updated perfume",
+                        "description": "Updated details",
+                        "gender": "women",
+                        "prices": json.dumps({"10": 150000}),
+                        "is_available": "false",
+                        "image": "",
+                    }),
+                )
+                updated = await api_admin_update_product(update_request)
+                listed = await api_products(SimpleNamespace(headers={
+                    "X-Telegram-Init-Data": "signed-admin"
+                }))
+                product = next(
+                    item for item in json.loads(listed.text)["products"]
+                    if item["id"] == product_id
+                )
+                deleted = await api_admin_delete_product(SimpleNamespace(
+                    headers={"X-Telegram-Init-Data": "signed-admin"},
+                    match_info={"product_id": product_id},
+                ))
+
+        self.assertEqual(created.status, 201)
+        self.assertEqual(updated.status, 200)
+        self.assertEqual(product["name"], "Updated perfume")
+        self.assertEqual(product["prices"], {"10": 150000})
+        self.assertFalse(product["is_available"])
+        self.assertEqual(deleted.status, 200)
+
+    async def test_non_admin_cannot_create_products(self):
+        request = SimpleNamespace(headers={}, post=AsyncMock())
+        with patch("bot.main.authenticated_admin_id", return_value=None):
+            response = await api_admin_create_product(request)
+
+        self.assertEqual(response.status, 403)
+        request.post.assert_not_awaited()
+
+
+class ProductViewAdminApiTests(unittest.IsolatedAsyncioTestCase):
+    async def test_signed_user_views_feed_admin_analytics_and_report(self):
+        token = "view-test-token"
+        telegram_id = 9025
+        with TemporaryDirectory() as temp_dir:
+            database_path = Path(temp_dir) / "views.sqlite3"
+            profile = link_customer_phone(database_path, telegram_id, "+998909025025")
+            set_customer_name(database_path, telegram_id, "Madina")
+            product_id = create_product(
+                database_path, "Amber Bloom", 180000, "", "image-id", 9001,
+                prices={"10": 180000},
+            )
+            init_data = _signed_init_data(telegram_id, token)
+            view_request = SimpleNamespace(
+                headers={"X-Telegram-Init-Data": init_data},
+                json=AsyncMock(return_value={"events": [
+                    {"event_id": "session-view-1", "product_id": product_id},
+                    {"event_id": "session-view-1", "product_id": product_id},
+                ]}),
+            )
+            bot = SimpleNamespace(send_message=AsyncMock())
+            with patch("bot.main.DATABASE_PATH", database_path), \
+                 patch("bot.main.BOT_TOKEN", token):
+                view_response = await api_record_product_views(view_request)
+                with patch("bot.main.authenticated_admin_id", return_value=9001):
+                    analytics_response = await api_admin_analytics(SimpleNamespace(headers={}))
+                    users_response = await api_admin_users(SimpleNamespace(
+                        headers={}, query={"page": "0", "q": "Madina"}
+                    ))
+                    report_response = await api_admin_send_view_report(SimpleNamespace(
+                        headers={}, app={"bot": bot}
+                    ))
+
+        self.assertEqual(view_response.status, 200)
+        self.assertEqual(json.loads(view_response.text)["recorded"], 1)
+        analytics = json.loads(analytics_response.text)
+        self.assertEqual(analytics["top_viewed"][0]["name"], "Amber Bloom")
+        self.assertEqual(analytics["top_viewed"][0]["view_count"], 1)
+        self.assertEqual(analytics["total_users"], 1)
+        users = json.loads(users_response.text)
+        self.assertEqual(users["users"][0]["telegram_id"], telegram_id)
+        self.assertEqual(users["users"][0]["view_count"], 1)
+        self.assertEqual(report_response.status, 200)
+        self.assertIn("Amber Bloom", bot.send_message.await_args.args[1])
+        self.assertEqual(bot.send_message.await_args.args[0], 9001)
+
+    async def test_view_events_require_a_valid_telegram_session(self):
+        response = await api_record_product_views(SimpleNamespace(
+            headers={}, json=AsyncMock(return_value={"events": []})
+        ))
+
+        self.assertEqual(response.status, 401)
 
 
 class WebProfileApiTests(unittest.IsolatedAsyncioTestCase):
@@ -212,7 +333,7 @@ class MiniAppProfileRegistrationTests(unittest.IsolatedAsyncioTestCase):
             database_path = Path(temp_dir) / "webapp.sqlite3"
             with patch("bot.main.DATABASE_PATH", database_path), \
                  patch("bot.main.closed_message", return_value=None), \
-                 patch("bot.main.sync_order_reports", new=AsyncMock()), \
+                  patch("bot.main.schedule_post_order_tasks"), \
                  patch("bot.main.notify_admin", new=AsyncMock(return_value=True)):
                 order_id, total, _, _ = await save_and_notify_order(
                     SimpleNamespace(), payload,
@@ -330,7 +451,7 @@ class TelegramShopKeyboardTests(unittest.TestCase):
     def test_webapp_url_busts_telegram_cache_and_preserves_existing_query(self):
         self.assertEqual(
             version_webapp_url("https://attar.example.uz/?source=bot&ui=old"),
-            "https://attar.example.uz/?source=bot&ui=attar-ui-4",
+            "https://attar.example.uz/?source=bot&ui=attar-ui-6",
         )
 
     def test_persistent_main_keyboard_keeps_only_chat_order_button(self):
@@ -476,6 +597,11 @@ class MiniAppFrontendTests(unittest.TestCase):
         self.assertIn("HERO_IMAGE_ROTATION_MS", app_js)
         self.assertIn("HERO_IMAGE_REFRESH_MS", app_js)
         self.assertIn("setHeroImagePool(availableProducts)", app_js)
+        self.assertIn('fetch("/api/product-views"', app_js)
+        self.assertIn("IntersectionObserver", app_js)
+        self.assertIn("loadAdminAnalytics", app_js)
+        self.assertIn("loadAdminUsers", app_js)
+        self.assertIn("/api/admin/send-view-report", app_js)
 
 
 class AdminNotificationTests(unittest.IsolatedAsyncioTestCase):

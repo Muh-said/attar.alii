@@ -1,5 +1,6 @@
 import html
 import json
+import re
 from pathlib import Path
 from typing import Any, cast
 
@@ -105,15 +106,19 @@ def _add_size_keyboard(selected: set[str]) -> InlineKeyboardMarkup:
 def _parse_price_map(text: str, sizes: list[str] | None = None) -> dict[str, int] | None:
     allowed_sizes = {"10", "20", "30", "50", "100"}
     prices: dict[str, int] = {}
-    try:
-        for part in text.split(","):
-            raw_size, raw_price = part.strip().split("=", 1)
-            size = raw_size.strip().lower().removesuffix("ml").removesuffix("мл").strip()
-            if size not in allowed_sizes:
-                return None
-            prices[size] = int(raw_price.strip().replace(" ", "").replace("_", ""))
-    except (ValueError, TypeError):
+    entries = list(re.finditer(r"(?<!\d)(10|20|30|50|100)\s*(?:ml|мл)?\s*=", text, re.IGNORECASE))
+    if not entries:
         return None
+    for index, entry in enumerate(entries):
+        size = entry.group(1)
+        if size not in allowed_sizes or size in prices:
+            return None
+        end = entries[index + 1].start() if index + 1 < len(entries) else len(text)
+        raw_price = text[entry.end():end].strip().strip(",;")
+        normalized_price = re.sub(r"[\s,_]", "", raw_price)
+        if not normalized_price.isdigit():
+            return None
+        prices[size] = int(normalized_price)
     if not prices or any(price <= 0 for price in prices.values()):
         return None
     if sizes is not None and set(prices) != set(sizes):

@@ -69,6 +69,25 @@ const telegramPaymentChoice = document.querySelector("#telegram-choice");
 const themeToggle = document.querySelector("#theme-toggle");
 const languageTrigger = document.querySelector("#language-trigger");
 const languageMenu = document.querySelector("#language-menu");
+const adminTrigger = document.querySelector("#admin-trigger");
+const adminPanel = document.querySelector("#admin-panel");
+const adminProductList = document.querySelector("#admin-product-list");
+const adminFeedback = document.querySelector("#admin-feedback");
+const adminTopViewed = document.querySelector("#admin-top-viewed");
+const adminAnalyticsUserTotal = document.querySelector("#admin-analytics-user-total");
+const adminUserList = document.querySelector("#admin-user-list");
+const adminUserCount = document.querySelector("#admin-user-count");
+const adminUserSearch = document.querySelector("#admin-user-search");
+const adminUsersPrev = document.querySelector("#admin-users-prev");
+const adminUsersNext = document.querySelector("#admin-users-next");
+const adminUsersPage = document.querySelector("#admin-users-page");
+const adminProductOverlay = document.querySelector("#admin-product-overlay");
+const adminProductForm = document.querySelector("#admin-product-form");
+const adminProductTitle = document.querySelector("#admin-product-title");
+const adminProductImage = document.querySelector("#admin-product-image");
+const adminImageOptional = document.querySelector("#admin-image-optional");
+const adminFormError = document.querySelector("#admin-form-error");
+const adminSaveButton = document.querySelector("#admin-product-save");
 const cart = loadCart();
 const nabors = loadNabors();
 const naborDraft = { paidIds: [], freeId: null, query: "" };
@@ -78,6 +97,18 @@ const HERO_IMAGE_ROTATION_MS = 30_000;
 const HERO_IMAGE_REFRESH_MS = 5 * 60_000;
 let heroImagePool = [];
 let heroImageIndex = -1;
+let isAdmin = false;
+let adminProducts = [];
+let editingProductId = null;
+let adminUserPage = 0;
+let adminUserTotal = 0;
+let adminIdentityChecked = false;
+const VIEWED_PRODUCTS_SESSION_KEY = "attar-viewed-products-v1";
+const viewedProductIds = loadViewedProductIds();
+let pendingProductViewEvents = [];
+let productViewSendTimer;
+let productViewObserver;
+let adminUserSearchTimer;
 let toastTimer;
 let closeTimer;
 let checkoutIdempotencyKey = null;
@@ -235,6 +266,59 @@ function saveNabors() {
   try { localStorage.setItem("attar-nabors", JSON.stringify(nabors)); } catch { /* storage may be unavailable */ }
 }
 
+function loadViewedProductIds() {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(VIEWED_PRODUCTS_SESSION_KEY) || "[]");
+    return new Set(Array.isArray(saved) ? saved.filter((id) => typeof id === "string") : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function flushProductViewEvents() {
+  if (!pendingProductViewEvents.length || !telegramWebApp?.initData) return;
+  const events = pendingProductViewEvents.splice(0, 25);
+  fetch("/api/product-views", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Telegram-Init-Data": telegramWebApp.initData,
+    },
+    body: JSON.stringify({ events }),
+    keepalive: true,
+  }).then((response) => {
+    if (!response.ok) throw new Error("View tracking request failed.");
+    if (pendingProductViewEvents.length) window.setTimeout(flushProductViewEvents, 0);
+  }).catch(() => {
+    pendingProductViewEvents.unshift(...events);
+    window.setTimeout(flushProductViewEvents, 15000);
+  });
+}
+
+function observeVisibleProductCards() {
+  if (!window.IntersectionObserver || !adminIdentityChecked || isAdmin || !telegramWebApp?.initData) return;
+  productViewObserver?.disconnect();
+  productViewObserver = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting || entry.intersectionRatio < 0.5) continue;
+      const productId = entry.target.dataset.productView;
+      if (!productId || viewedProductIds.has(productId)) continue;
+      viewedProductIds.add(productId);
+      pendingProductViewEvents.push({
+        event_id: crypto.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+        product_id: productId,
+      });
+      productViewObserver.unobserve(entry.target);
+    }
+    try { sessionStorage.setItem(VIEWED_PRODUCTS_SESSION_KEY, JSON.stringify([...viewedProductIds])); } catch { /* session storage may be unavailable */ }
+    clearTimeout(productViewSendTimer);
+    productViewSendTimer = window.setTimeout(flushProductViewEvents, 400);
+  }, { threshold: [0.5] });
+  grid.querySelectorAll(".product-card[data-product-view]").forEach((card) => {
+    if (!viewedProductIds.has(card.dataset.productView)) productViewObserver.observe(card);
+  });
+}
+
 function setHeroImagePool(products) {
   const currentProductId = heroArt.dataset.productId;
   heroImagePool = products
@@ -287,6 +371,7 @@ async function loadProductCatalog() {
       const products = result.products.filter((product) =>
         product && /^[a-zA-Z0-9_-]{1,64}$/.test(product.id)
         && typeof product.name === "string" && product.prices && typeof product.prices === "object"
+        && product.is_available !== false
         && Object.entries(product.prices).some(([size, price]) => ["10", "20", "30", "50", "100"].includes(size) && Number.isSafeInteger(price) && price > 0),
       ).map((product) => ({
         ...product,
@@ -395,7 +480,7 @@ function renderProducts() {
     selectedSizes[product.id] = selectedSize;
     const genderBadge = product.gender ? `<span class="product-category">${escapeHtml(t(product.gender))}</span>` : "";
     return `
-    <article class="product-card" style="animation-delay:${index * 45}ms">
+    <article class="product-card" data-product-view="${escapeHtml(product.id)}" style="animation-delay:${index * 45}ms">
       <div class="product-photo"><img src="${escapeHtml(product.image)}" alt="${escapeHtml(productText(product, "name"))}" loading="lazy" decoding="async">${genderBadge}</div>
       <div class="product-info"><h3 class="product-title">${escapeHtml(productText(product, "name"))}</h3>
       <div class="size-options" role="group" aria-label="${escapeHtml(t("chooseSize"))}">${sizes.map((size) => `<button class="size-option${size === selectedSize ? " active" : ""}" type="button" data-size="${escapeHtml(product.id)}" data-value="${size}" aria-pressed="${size === selectedSize}">${size} ml</button>`).join("")}</div>
@@ -405,6 +490,7 @@ function renderProducts() {
   }).join("");
   initIcons(grid);
   visibleProducts.forEach((product) => renderControl(product.id, selectedSizes[product.id], false));
+  observeVisibleProductCards();
   if (!visibleProducts.length) grid.innerHTML = `<p class="empty-results">${escapeHtml(t("noResults"))}</p>`;
   document.querySelector(".menu-count").textContent = t("productsCount", { count: visibleProducts.length });
 }
@@ -779,15 +865,311 @@ async function loadPaymentConfig() {
       headers: telegramWebApp?.initData ? { "X-Telegram-Init-Data": telegramWebApp.initData } : {},
     });
     const config = await response.json();
+    adminIdentityChecked = response.ok;
     const enabled = response.ok && Boolean(config.telegram_payment_enabled);
     telegramPaymentChoice.hidden = !enabled;
     telegramPaymentChoice.classList.toggle("unavailable", !enabled);
     telegramPaymentChoice.querySelector("input").disabled = !enabled;
+    isAdmin = response.ok && Boolean(config.is_admin);
+    adminTrigger.hidden = !isAdmin;
+    if (isAdmin) {
+      loadAdminProducts();
+    } else {
+      observeVisibleProductCards();
+    }
     applyCustomerProfile(config.profile);
   } catch {
+    adminIdentityChecked = false;
     telegramPaymentChoice.hidden = true;
+    adminTrigger.hidden = true;
   }
 }
+
+function adminHeaders() {
+  return telegramWebApp?.initData
+    ? { "X-Telegram-Init-Data": telegramWebApp.initData }
+    : {};
+}
+
+async function loadAdminProducts() {
+  if (!isAdmin) return;
+  adminFeedback.textContent = "Yuklanmoqda…";
+  try {
+    const response = await fetch("/api/products", {
+      cache: "no-store",
+      headers: adminHeaders(),
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || "Mahsulotlarni yuklab bo‘lmadi.");
+    adminProducts = Array.isArray(result.products) ? result.products : [];
+    renderAdminProducts();
+    adminFeedback.textContent = `${adminProducts.length} ta mahsulot`;
+  } catch (error) {
+    adminFeedback.textContent = error.message || "Mahsulotlarni yuklab bo‘lmadi.";
+  }
+}
+
+async function loadAdminAnalytics() {
+  if (!isAdmin) return;
+  adminTopViewed.innerHTML = '<p class="admin-empty">Yuklanmoqda…</p>';
+  try {
+    const response = await fetch("/api/admin/analytics", {
+      headers: adminHeaders(),
+      cache: "no-store",
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || "Hisobotni yuklab bo‘lmadi.");
+    adminAnalyticsUserTotal.textContent = `Jami mijozlar: ${Number(result.total_users).toLocaleString(currentLocaleInfo().number)}`;
+    if (!result.top_viewed?.length) {
+      adminTopViewed.innerHTML = '<p class="admin-empty">Hozircha ko‘rishlar qayd etilmagan.</p>';
+      return;
+    }
+    adminTopViewed.innerHTML = result.top_viewed.map((product, index) => `
+      <article class="admin-insight-row">
+        <span class="admin-rank">${index + 1}</span>
+        <div class="admin-insight-name"><strong>${escapeHtml(product.name)}</strong><small>${Number(product.viewer_count)} ta foydalanuvchi ko‘rgan</small></div>
+        <div class="admin-insight-count"><strong>${Number(product.view_count).toLocaleString(currentLocaleInfo().number)}</strong><small>jami ko‘rish</small></div>
+        <div class="admin-insight-count recent"><strong>${Number(product.views_last_7_days).toLocaleString(currentLocaleInfo().number)}</strong><small>so‘nggi 7 kun</small></div>
+      </article>`).join("");
+  } catch (error) {
+    adminTopViewed.innerHTML = `<p class="admin-empty">${escapeHtml(error.message || "Hisobotni yuklab bo‘lmadi.")}</p>`;
+  }
+}
+
+async function loadAdminUsers(page = 0) {
+  if (!isAdmin) return;
+  adminUserPage = Math.max(0, page);
+  const query = adminUserSearch.value.trim();
+  adminUserList.innerHTML = '<p class="admin-empty">Yuklanmoqda…</p>';
+  try {
+    const params = new URLSearchParams({ page: String(adminUserPage), q: query });
+    const response = await fetch(`/api/admin/users?${params}`, {
+      headers: adminHeaders(),
+      cache: "no-store",
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || "Foydalanuvchilarni yuklab bo‘lmadi.");
+    adminUserTotal = Number(result.total) || 0;
+    adminUserCount.textContent = `${adminUserTotal.toLocaleString(currentLocaleInfo().number)} ta ro‘yxatdan o‘tgan foydalanuvchi`;
+    adminUsersPage.textContent = `${adminUserTotal ? adminUserPage + 1 : 0} / ${Math.max(1, Math.ceil(adminUserTotal / result.page_size))}`;
+    adminUsersPrev.disabled = adminUserPage <= 0;
+    adminUsersNext.disabled = (adminUserPage + 1) * result.page_size >= adminUserTotal;
+    if (!result.users?.length) {
+      adminUserList.innerHTML = '<p class="admin-empty">Mos foydalanuvchi topilmadi.</p>';
+      return;
+    }
+    adminUserList.innerHTML = result.users.map((user) => `
+      <article class="admin-user-row">
+        <div class="admin-user-main"><strong>${escapeHtml(user.name || "Ism kiritilmagan")}</strong><span>${escapeHtml(user.phone || "Telefon yo‘q")}</span></div>
+        <div class="admin-user-id"><span>Telegram ID</span><strong>${Number(user.telegram_id)}</strong></div>
+        <div class="admin-user-stats"><span>${Number(user.order_count)} buyurtma</span><span>${Number(user.view_count)} ko‘rish</span></div>
+        <time>${escapeHtml(String(user.created_at || "").slice(0, 10))}</time>
+      </article>`).join("");
+  } catch (error) {
+    adminUserList.innerHTML = `<p class="admin-empty">${escapeHtml(error.message || "Foydalanuvchilarni yuklab bo‘lmadi.")}</p>`;
+  }
+}
+
+function showAdminTab(name) {
+  document.querySelectorAll("[data-admin-tab]").forEach((button) => {
+    const selected = button.dataset.adminTab === name;
+    button.classList.toggle("active", selected);
+    button.setAttribute("aria-selected", String(selected));
+  });
+  document.querySelectorAll(".admin-view").forEach((view) => {
+    view.hidden = view.id !== `admin-view-${name}`;
+  });
+  if (name === "popular") loadAdminAnalytics();
+  if (name === "users") loadAdminUsers(0);
+}
+
+async function refreshAdminDashboard() {
+  await Promise.all([loadAdminProducts(), loadAdminAnalytics(), loadAdminUsers(adminUserPage)]);
+}
+
+function renderAdminProducts() {
+  if (!adminProducts.length) {
+    adminProductList.innerHTML = '<p class="admin-empty">Hozircha mahsulot yo‘q. Birinchi mahsulotni qo‘shing.</p>';
+    return;
+  }
+  adminProductList.innerHTML = adminProducts.map((product) => {
+    const prices = Object.entries(product.prices || {})
+      .sort(([left], [right]) => Number(left) - Number(right))
+      .map(([size, price]) => `${size} ml · ${money(price)}`)
+      .join("　/　");
+    const availability = product.is_available
+      ? '<span class="admin-status available">Mavjud</span>'
+      : '<span class="admin-status unavailable">Tugagan</span>';
+    return `<article class="admin-product-row" data-product-id="${escapeHtml(product.id)}">
+      <img class="admin-product-image" src="${escapeHtml(product.image || "")}" alt="${escapeHtml(product.name)}" loading="lazy">
+      <div class="admin-product-copy"><h3>${escapeHtml(product.name)}</h3><p>${escapeHtml(prices)}</p></div>
+      ${availability}
+      <div class="admin-product-actions">
+        <button class="admin-secondary-button" type="button" data-admin-edit="${escapeHtml(product.id)}" aria-label="Tahrirlash: ${escapeHtml(product.name)}" title="Tahrirlash">✎</button>
+        <button class="admin-secondary-button danger" type="button" data-admin-delete="${escapeHtml(product.id)}" aria-label="O‘chirish: ${escapeHtml(product.name)}" title="O‘chirish">×</button>
+      </div>
+    </article>`;
+  }).join("");
+}
+
+function openAdminProductForm(product = null) {
+  editingProductId = product?.id || null;
+  adminProductForm.reset();
+  adminProductForm.elements.namedItem("name").value = product?.name || "";
+  adminProductForm.elements.namedItem("description").value = product?.description || "";
+  adminProductForm.elements.namedItem("gender").value = product?.gender || "";
+  document.querySelector("#admin-product-available").checked = product?.is_available !== false;
+  adminImageOptional.textContent = product ? "(rasmni almashtirish ixtiyoriy)" : "(majburiy)";
+  adminProductTitle.textContent = product ? "Mahsulotni tahrirlash" : "Yangi mahsulot";
+  adminProductImage.required = !product;
+  for (const option of adminProductForm.querySelectorAll(".admin-size-price")) {
+    const checkbox = option.querySelector('input[type="checkbox"]');
+    const priceInput = option.querySelector("[data-admin-price]");
+    const existingPrice = product?.prices?.[checkbox.value];
+    checkbox.checked = existingPrice !== undefined;
+    priceInput.disabled = !checkbox.checked;
+    priceInput.value = existingPrice ? new Intl.NumberFormat("en-US").format(existingPrice) : "";
+  }
+  adminFormError.textContent = "";
+  adminProductOverlay.hidden = false;
+  document.body.style.overflow = "hidden";
+  adminProductForm.elements.namedItem("name").focus();
+}
+
+function closeAdminProductForm() {
+  adminProductOverlay.hidden = true;
+  document.body.style.overflow = "";
+}
+
+adminTrigger.addEventListener("click", async () => {
+  if (!isAdmin) return;
+  adminPanel.hidden = false;
+  adminPanel.scrollIntoView({ behavior: reduceMotion ? "instant" : "smooth", block: "start" });
+  await refreshAdminDashboard();
+});
+document.querySelector("#admin-close").addEventListener("click", () => {
+  adminPanel.hidden = true;
+  document.querySelector("#menu").scrollIntoView({ behavior: "smooth", block: "start" });
+});
+document.querySelector("#admin-refresh").addEventListener("click", refreshAdminDashboard);
+document.querySelector("#admin-add-product").addEventListener("click", () => openAdminProductForm());
+document.querySelectorAll("[data-admin-tab]").forEach((button) => {
+  button.addEventListener("click", () => showAdminTab(button.dataset.adminTab));
+});
+adminUserSearch.addEventListener("input", () => {
+  clearTimeout(adminUserSearchTimer);
+  adminUserSearchTimer = window.setTimeout(() => loadAdminUsers(0), 250);
+});
+adminUsersPrev.addEventListener("click", () => loadAdminUsers(adminUserPage - 1));
+adminUsersNext.addEventListener("click", () => loadAdminUsers(adminUserPage + 1));
+document.querySelector("#admin-send-report").addEventListener("click", async () => {
+  const button = document.querySelector("#admin-send-report");
+  button.disabled = true;
+  try {
+    const response = await fetch("/api/admin/send-view-report", {
+      method: "POST",
+      headers: adminHeaders(),
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || "Hisobot yuborilmadi.");
+    showToast("Hisobot Telegram’ga yuborildi.");
+  } catch (error) {
+    showToast(error.message || "Hisobot yuborilmadi.");
+  } finally {
+    button.disabled = false;
+  }
+});
+document.querySelector("#admin-product-cancel").addEventListener("click", closeAdminProductForm);
+adminProductOverlay.addEventListener("click", (event) => {
+  if (event.target === adminProductOverlay) closeAdminProductForm();
+});
+adminProductForm.addEventListener("change", (event) => {
+  const checkbox = event.target.closest('.admin-size-price input[type="checkbox"]');
+  if (!checkbox) return;
+  const priceInput = checkbox.closest(".admin-size-price").querySelector("[data-admin-price]");
+  priceInput.disabled = !checkbox.checked;
+  if (!checkbox.checked) priceInput.value = "";
+  if (checkbox.checked) priceInput.focus();
+});
+adminProductList.addEventListener("click", async (event) => {
+  const editButton = event.target.closest("[data-admin-edit]");
+  if (editButton) {
+    const product = adminProducts.find((item) => item.id === editButton.dataset.adminEdit);
+    if (product) openAdminProductForm(product);
+    return;
+  }
+  const deleteButton = event.target.closest("[data-admin-delete]");
+  if (!deleteButton) return;
+  const product = adminProducts.find((item) => item.id === deleteButton.dataset.adminDelete);
+  if (!product || !window.confirm(`“${product.name}” mahsuloti o‘chirilsinmi?`)) return;
+  try {
+    const response = await fetch(`/api/admin/products/${encodeURIComponent(product.id)}`, {
+      method: "DELETE",
+      headers: adminHeaders(),
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || "Mahsulot o‘chirilmadi.");
+    await Promise.all([loadAdminProducts(), loadProductCatalog()]);
+    applyLocale();
+    showToast("Mahsulot o‘chirildi.");
+  } catch (error) {
+    showToast(error.message || "Mahsulot o‘chirilmadi.");
+  }
+});
+
+adminProductForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!isAdmin) return;
+  const prices = {};
+  for (const option of adminProductForm.querySelectorAll(".admin-size-price")) {
+    const checkbox = option.querySelector('input[type="checkbox"]');
+    if (!checkbox.checked) continue;
+    const rawPrice = option.querySelector("[data-admin-price]").value.trim();
+    const normalized = rawPrice.replace(/[\s,_]/g, "");
+    const price = Number(normalized);
+    if (!/^\d+$/.test(normalized) || !Number.isSafeInteger(price) || price <= 0) {
+      adminFormError.textContent = `${checkbox.value} ml uchun musbat narx kiriting.`;
+      return;
+    }
+    prices[checkbox.value] = price;
+  }
+  if (!Object.keys(prices).length) {
+    adminFormError.textContent = "Kamida bitta hajm va narx tanlang.";
+    return;
+  }
+  if (!editingProductId && !adminProductImage.files.length) {
+    adminFormError.textContent = "Mahsulot rasmini yuklang.";
+    return;
+  }
+  const payload = new FormData(adminProductForm);
+  payload.set("prices", JSON.stringify(prices));
+  payload.set("is_available", String(document.querySelector("#admin-product-available").checked));
+  const endpoint = editingProductId
+    ? `/api/admin/products/${encodeURIComponent(editingProductId)}`
+    : "/api/admin/products";
+  const originalLabel = adminSaveButton.querySelector("span").textContent;
+  adminSaveButton.disabled = true;
+  adminSaveButton.querySelector("span").textContent = "Saqlanmoqda…";
+  adminFormError.textContent = "";
+  try {
+    const response = await fetch(endpoint, {
+      method: editingProductId ? "PUT" : "POST",
+      headers: adminHeaders(),
+      body: payload,
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || "Mahsulot saqlanmadi.");
+    closeAdminProductForm();
+    await Promise.all([loadAdminProducts(), loadProductCatalog()]);
+    applyLocale();
+    showToast(editingProductId ? "Mahsulot yangilandi." : "Mahsulot qo‘shildi.");
+  } catch (error) {
+    adminFormError.textContent = error.message || "Mahsulot saqlanmadi.";
+  } finally {
+    adminSaveButton.disabled = false;
+    adminSaveButton.querySelector("span").textContent = originalLabel;
+  }
+});
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault();

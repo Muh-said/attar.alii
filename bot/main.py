@@ -1,11 +1,13 @@
 import asyncio
 import hashlib
 import hmac
+import html
 from io import BytesIO
 import json
 import logging
 import os
 import time
+import uuid
 from dataclasses import replace
 from pathlib import Path
 from collections.abc import Awaitable, Callable
@@ -47,17 +49,24 @@ def schedule_post_order_tasks(order: Any, telegram_id: int, customer_name: str) 
     asyncio.create_task(record_order_sales(order, f"ID: {telegram_id} ({customer_name})"))
 from bot.order_store import (
     add_saved_address,
+    create_product,
+    deactivate_product,
     get_customer_by_telegram,
     get_products,
+    get_top_viewed_products,
     is_admin,
+    list_admin_users,
     is_courier,
     is_loyalty_reward_order,
     link_customer_phone,
     register_customer_from_webapp,
+    record_product_views,
     record_onboarding_attempt,
     save_order,
+    set_product_availability,
     set_customer_language,
     set_customer_name,
+    update_product,
 )
 from bot.telegram_shop import router as shop_router
 from bot.operations import router as operations_router
@@ -90,7 +99,7 @@ def version_webapp_url(url: str) -> str:
         for key, value in parse_qsl(parsed_url.query, keep_blank_values=True)
         if key != "ui"
     ]
-    query.append(("ui", "attar-ui-4"))
+    query.append(("ui", "attar-ui-6"))
     return urlunsplit(parsed_url._replace(query=urlencode(query)))
 
 
@@ -494,6 +503,7 @@ async def api_config(request: web.Request) -> web.Response:
     config = payment_config()
     profile_data = None
     init_data = request.headers.get("X-Telegram-Init-Data", "")
+    admin_id = authenticated_admin_id(init_data)
     if init_data:
         try:
             telegram_user = validate_telegram_init_data(init_data)
@@ -508,11 +518,286 @@ async def api_config(request: web.Request) -> web.Response:
         "telegram_payment_enabled": config is not None,
         "currency": config[1] if config else "UZS",
         "profile": profile_data,
+        "is_admin": admin_id is not None,
     })
 
 
+def authenticated_admin_id(init_data: str) -> int | None:
+    if not init_data:
+        return None
+    try:
+        user = validate_telegram_init_data(init_data)
+    except InvalidInitData:
+        return None
+    telegram_id = user.get("id")
+    if isinstance(telegram_id, bool) or not isinstance(telegram_id, int):
+        return None
+    return telegram_id if is_admin(DATABASE_PATH, telegram_id) else None
+
+
+def _admin_request_id(request: web.Request) -> int | web.Response:
+    telegram_id = authenticated_admin_id(
+        request.headers.get("X-Telegram-Init-Data", "")
+    )
+    if telegram_id is None:
+        return web.json_response(
+            {"ok": False, "error": "Admin access required."}, status=403
+        )
+    return telegram_id
+
+
+async def _admin_product_form(
+    request: web.Request,
+    *,
+    image_required: bool,
+) -> tuple[dict[str, Any], bytes | None, str | None]:
+    form = await request.post()
+    name = str(form.get("name", "")).strip()
+    description = str(form.get("description", "")).strip()
+    gender = str(form.get("gender", ""))
+    if not 1 <= len(name) <= 100:
+        raise InvalidOrder("Product name must be 1 to 100 characters.")
+    if len(description) > 1000:
+        raise InvalidOrder("Description must be at most 1000 characters.")
+    if gender not in {"", "men", "women", "unisex"}:
+        raise InvalidOrder("Choose a valid product category.")
+    try:
+        raw_prices = json.loads(str(form.get("prices", "")))
+    except json.JSONDecodeError as exc:
+        raise InvalidOrder("Enter valid prices for the selected sizes.") from exc
+    if not isinstance(raw_prices, dict) or not raw_prices:
+        raise InvalidOrder("Select at least one size and enter its price.")
+    prices: dict[str, int] = {}
+    for size, price in raw_prices.items():
+        normalized_size = str(size)
+        if (
+            normalized_size not in {"10", "20", "30", "50", "100"}
+            or isinstance(price, bool)
+            or not isinstance(price, int)
+            or price <= 0
+        ):
+            raise InvalidOrder("Every selected size needs a positive whole-number price.")
+        prices[normalized_size] = price
+
+    image_field = form.get("image")
+    has_image = image_field is not None and bool(getattr(image_field, "filename", ""))
+    if image_required and not has_image:
+        raise InvalidOrder("Upload a product image.")
+    image_bytes: bytes | None = None
+    image_suffix: str | None = None
+    if has_image:
+        suffix_by_type = {
+            "image/jpeg": ".jpg",
+            "image/png": ".png",
+            "image/webp": ".webp",
+        }
+        content_type = str(getattr(image_field, "content_type", "")).lower()
+        image_suffix = suffix_by_type.get(content_type)
+        if image_suffix is None:
+            raise InvalidOrder("Use a JPEG, PNG, or WebP product image.")
+        image_file = getattr(image_field, "file", None)
+        if image_file is None:
+            raise InvalidOrder("The uploaded product image could not be read.")
+        image_bytes = await asyncio.to_thread(image_file.read, 5 * 1024 * 1024 + 1)
+        if len(image_bytes) > 5 * 1024 * 1024:
+            raise InvalidOrder("Product images must be 5 MB or smaller.")
+        signatures = {
+            ".jpg": image_bytes.startswith(b"\xff\xd8\xff"),
+            ".png": image_bytes.startswith(b"\x89PNG\r\n\x1a\n"),
+            ".webp": image_bytes.startswith(b"RIFF") and image_bytes[8:12] == b"WEBP",
+        }
+        if not image_bytes or not signatures[image_suffix]:
+            raise InvalidOrder("The uploaded file is not a valid image of the selected type.")
+    return {
+        "name": name,
+        "description": description,
+        "gender": gender or None,
+        "prices": prices,
+        "is_available": str(form.get("is_available", "true")).lower() == "true",
+    }, image_bytes, image_suffix
+
+
+async def _save_admin_product_image(image_bytes: bytes, suffix: str) -> str:
+    products_directory = ROOT / "webapp" / "products"
+    products_directory.mkdir(parents=True, exist_ok=True)
+    filename = f"admin-{uuid.uuid4().hex}{suffix}"
+    await asyncio.to_thread((products_directory / filename).write_bytes, image_bytes)
+    return f"/assets/products/{filename}"
+
+
+async def api_admin_create_product(request: web.Request) -> web.Response:
+    admin_id = _admin_request_id(request)
+    if isinstance(admin_id, web.Response):
+        return admin_id
+    try:
+        fields, image_bytes, image_suffix = await _admin_product_form(
+            request, image_required=True
+        )
+        if image_bytes is None or image_suffix is None:
+            raise InvalidOrder("Upload a product image.")
+        image_ref = await _save_admin_product_image(image_bytes, image_suffix)
+        prices = cast(dict[str, int], fields["prices"])
+        product_id = create_product(
+            DATABASE_PATH,
+            str(fields["name"]),
+            prices.get("10") or next(iter(prices.values())),
+            str(fields["description"]),
+            image_ref,
+            admin_id,
+            prices=prices,
+            gender=cast(str | None, fields["gender"]),
+        )
+        if not cast(bool, fields["is_available"]):
+            set_product_availability(DATABASE_PATH, product_id, False)
+        return web.json_response({"ok": True, "product_id": product_id}, status=201)
+    except (InvalidOrder, ValueError) as exc:
+        return web.json_response({"ok": False, "error": str(exc)}, status=400)
+
+
+async def api_admin_update_product(request: web.Request) -> web.Response:
+    admin_id = _admin_request_id(request)
+    if isinstance(admin_id, web.Response):
+        return admin_id
+    product_id = request.match_info["product_id"]
+    product = get_products(DATABASE_PATH, available_only=False).get(product_id)
+    if product is None:
+        return web.json_response({"ok": False, "error": "Product not found."}, status=404)
+    try:
+        fields, image_bytes, image_suffix = await _admin_product_form(
+            request, image_required=False
+        )
+        prices = cast(dict[str, int], fields["prices"])
+        updates: tuple[tuple[str, str | int | dict[str, int]], ...] = (
+            ("name", str(fields["name"])),
+            ("description", str(fields["description"])),
+            ("gender", str(fields["gender"] or "")),
+            ("prices", prices),
+        )
+        for field, value in updates:
+            if not update_product(DATABASE_PATH, product_id, field, value):
+                raise InvalidOrder("Product update failed; reload and try again.")
+        if image_bytes is not None and image_suffix is not None:
+            image_ref = await _save_admin_product_image(image_bytes, image_suffix)
+            if not update_product(DATABASE_PATH, product_id, "photo_file_id", image_ref):
+                raise InvalidOrder("Product image could not be updated.")
+            _PRODUCT_IMAGE_CACHE.pop(product_id, None)
+        set_product_availability(
+            DATABASE_PATH, product_id, cast(bool, fields["is_available"])
+        )
+        return web.json_response({"ok": True, "product_id": product_id})
+    except (InvalidOrder, ValueError) as exc:
+        return web.json_response({"ok": False, "error": str(exc)}, status=400)
+
+
+async def api_admin_delete_product(request: web.Request) -> web.Response:
+    admin_id = _admin_request_id(request)
+    if isinstance(admin_id, web.Response):
+        return admin_id
+    product_id = request.match_info["product_id"]
+    if not deactivate_product(DATABASE_PATH, product_id):
+        return web.json_response({"ok": False, "error": "Product not found."}, status=404)
+    _PRODUCT_IMAGE_CACHE.pop(product_id, None)
+    return web.json_response({"ok": True, "product_id": product_id})
+
+
+async def api_record_product_views(request: web.Request) -> web.Response:
+    init_data = request.headers.get("X-Telegram-Init-Data", "")
+    try:
+        telegram_user = validate_telegram_init_data(init_data)
+    except InvalidInitData:
+        return web.json_response({"ok": False, "error": "Invalid Telegram session."}, status=401)
+    telegram_id = telegram_user.get("id")
+    if isinstance(telegram_id, bool) or not isinstance(telegram_id, int):
+        return web.json_response({"ok": False, "error": "Invalid Telegram user."}, status=401)
+    if is_admin(DATABASE_PATH, telegram_id):
+        return web.json_response({"ok": True, "recorded": 0})
+    try:
+        payload = await request.json()
+    except (json.JSONDecodeError, web.HTTPBadRequest):
+        return web.json_response({"ok": False, "error": "Invalid view events."}, status=400)
+    if not isinstance(payload, dict) or not isinstance(payload.get("events"), list):
+        return web.json_response({"ok": False, "error": "Invalid view events."}, status=400)
+    raw_events = payload["events"][:25]
+    events: list[tuple[str, str]] = []
+    for event in raw_events:
+        if not isinstance(event, dict):
+            continue
+        event_id = event.get("event_id")
+        product_id = event.get("product_id")
+        if (
+            isinstance(event_id, str)
+            and 1 <= len(event_id) <= 64
+            and event_id.replace("-", "").isalnum()
+            and isinstance(product_id, str)
+            and product_id in get_products(DATABASE_PATH)
+        ):
+            events.append((event_id, product_id))
+    recorded = record_product_views(DATABASE_PATH, telegram_id, events)
+    return web.json_response({"ok": True, "recorded": recorded})
+
+
+async def api_admin_analytics(request: web.Request) -> web.Response:
+    admin_id = _admin_request_id(request)
+    if isinstance(admin_id, web.Response):
+        return admin_id
+    top_viewed = get_top_viewed_products(DATABASE_PATH, limit=20)
+    _, total_users = list_admin_users(DATABASE_PATH, page=0, page_size=1)
+    return web.json_response({"top_viewed": top_viewed, "total_users": total_users})
+
+
+async def api_admin_users(request: web.Request) -> web.Response:
+    admin_id = _admin_request_id(request)
+    if isinstance(admin_id, web.Response):
+        return admin_id
+    try:
+        page = max(0, int(request.query.get("page", "0")))
+    except ValueError:
+        return web.json_response({"ok": False, "error": "Invalid page."}, status=400)
+    users, total = list_admin_users(
+        DATABASE_PATH,
+        page=page,
+        page_size=30,
+        search=request.query.get("q", ""),
+    )
+    return web.json_response({"users": users, "total": total, "page": page, "page_size": 30})
+
+
+async def api_admin_send_view_report(request: web.Request) -> web.Response:
+    admin_id = _admin_request_id(request)
+    if isinstance(admin_id, web.Response):
+        return admin_id
+    top_viewed = get_top_viewed_products(DATABASE_PATH, limit=10)
+    _, total_users = list_admin_users(DATABASE_PATH, page=0, page_size=1)
+    lines = [
+        "📊 <b>ATTAR ALII — MIJOZLAR FAOLLIGI</b>",
+        f"👥 Ro‘yxatdan o‘tgan mijozlar: <b>{total_users}</b>",
+        "",
+        "<b>Eng ko‘p ko‘rilgan iforlar:</b>",
+    ]
+    if top_viewed:
+        lines.extend(
+            f"{index}. {html.escape(str(item['name'])[:80])} — "
+            f"{int(item['view_count'])} ko‘rish · "
+            f"{int(item['views_last_7_days'])} / 7 kun"
+            for index, item in enumerate(top_viewed, start=1)
+        )
+    else:
+        lines.append("Hali ko‘rishlar qayd etilmagan.")
+    try:
+        await request.app["bot"].send_message(
+            admin_id, "\n".join(lines), parse_mode="HTML"
+        )
+    except Exception:
+        logger.exception("Admin engagement report could not be sent")
+        return web.json_response({"ok": False, "error": "Telegram report could not be sent."}, status=502)
+    return web.json_response({"ok": True})
+
+
 async def api_products(request: web.Request) -> web.Response:
-    products = get_products(DATABASE_PATH)
+    is_admin_session = authenticated_admin_id(
+        request.headers.get("X-Telegram-Init-Data", "")
+    ) is not None
+    products = get_products(DATABASE_PATH, available_only=not is_admin_session)
     response_products: list[dict[str, object]] = []
     for product_id, product in products.items():
         photo = str(product.get("photo_file_id", ""))
@@ -653,13 +938,20 @@ async def main() -> None:
         telegram_payments_router,
     )
 
-    app = web.Application()
+    app = web.Application(client_max_size=8 * 1024 * 1024)
     app["bot"] = bot
     app["service_name"] = "attar_bot"
     app["index_path"] = ROOT / "webapp" / "index.html"
     app.router.add_get("/health", health)
     app.router.add_get("/api/config", api_config)
     app.router.add_get("/api/products", api_products)
+    app.router.add_post("/api/product-views", api_record_product_views)
+    app.router.add_post("/api/admin/products", api_admin_create_product)
+    app.router.add_put("/api/admin/products/{product_id}", api_admin_update_product)
+    app.router.add_delete("/api/admin/products/{product_id}", api_admin_delete_product)
+    app.router.add_get("/api/admin/analytics", api_admin_analytics)
+    app.router.add_get("/api/admin/users", api_admin_users)
+    app.router.add_post("/api/admin/send-view-report", api_admin_send_view_report)
     app.router.add_get("/api/products/{product_id}/image", api_product_image)
     app.router.add_post("/api/orders", api_create_order)
     app.router.add_static("/assets/", ROOT / "webapp", show_index=False)

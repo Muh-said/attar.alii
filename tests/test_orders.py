@@ -22,12 +22,14 @@ from bot.order_store import (
     get_latest_customer_order,
     get_invoice_order,
     get_products,
+    get_top_viewed_products,
     ensure_schema,
     is_admin,
     is_courier,
     is_loyalty_reward_order,
     link_customer_phone,
     list_customer_orders,
+    list_admin_users,
     list_available_delivery_orders,
     list_broadcast_recipients,
     list_courier_delivery_orders,
@@ -35,6 +37,7 @@ from bot.order_store import (
     mark_telegram_payment_paid,
     mark_broadcast_blocked,
     record_onboarding_attempt,
+    record_product_views,
     register_customer_from_webapp,
     save_order,
     set_product_availability,
@@ -248,6 +251,33 @@ class OrderStoreTests(unittest.TestCase):
         self.assertNotIn(product_id, get_products(self.database_path))
         self.assertIn(product_id, get_products(self.database_path, active_only=False))
 
+    def test_product_view_counts_are_deduplicated_and_users_are_searchable(self):
+        profile = link_customer_phone(self.database_path, 501, "+998905005005")
+        set_customer_name(self.database_path, 501, "Madina")
+        product_id = create_product(
+            self.database_path, "Amber Bloom", 180000, "", "image-id", 99,
+            prices={"10": 180000},
+        )
+
+        recorded = record_product_views(
+            self.database_path,
+            501,
+            [("view-one", product_id), ("view-two", product_id), ("view-one", product_id)],
+        )
+        repeated = record_product_views(
+            self.database_path, 501, [("view-one", product_id)]
+        )
+        top_viewed = get_top_viewed_products(self.database_path)
+        users, total = list_admin_users(self.database_path, search="Madina")
+
+        self.assertEqual(recorded, 2)
+        self.assertEqual(repeated, 0)
+        self.assertEqual(top_viewed[0]["view_count"], 2)
+        self.assertEqual(top_viewed[0]["viewer_count"], 1)
+        self.assertEqual(total, 1)
+        self.assertEqual(users[0]["telegram_id"], 501)
+        self.assertEqual(users[0]["view_count"], 2)
+
     def test_out_of_stock_products_are_hidden_until_restored(self):
         product_id = create_product(self.database_path, "Special", 25000, "Fresh", "file-id", 99)
 
@@ -413,6 +443,14 @@ class OrderStoreTests(unittest.TestCase):
 
         parsed = _parse_price_map("30 ml = 750 000, 10ml=200000")
         self.assertEqual(parsed, {"10": 200000, "30": 750000})
+        self.assertEqual(
+            _parse_price_map("10=100,000\n20=200,000\n30=300,000\n50=500,000"),
+            {"10": 100000, "20": 200000, "30": 300000, "50": 500000},
+        )
+        self.assertEqual(
+            _parse_price_map("10=100,000,20=200,000"),
+            {"10": 100000, "20": 200000},
+        )
         self.assertIsNone(_parse_price_map("15=100000"))
         self.assertIsNone(_parse_price_map("10=200000", ["10", "20"]))
 

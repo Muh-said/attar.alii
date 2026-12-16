@@ -8,10 +8,10 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/assets/styles.css?v=attar-ui-4">
+    <link rel="stylesheet" href="/assets/styles.css?v=attar-ui-6">
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
-    <script src="/assets/locales.js?v=attar-ui-4"></script>
-    <script src="/assets/app.js?v=attar-ui-4" defer></script>
+    <script src="/assets/locales.js?v=attar-ui-6"></script>
+    <script src="/assets/app.js?v=attar-ui-6" defer></script>
   </head>
   <body>
     <main class="page-shell">
@@ -22,6 +22,10 @@
         </a>
         <div class="location"><span class="location-dot"></span><span data-i18n="city">Toshkent</span><span class="location-divider">/</span><span data-i18n="deliveryTime">10–100 ml</span></div>
         <div class="topbar-tools">
+          <button class="admin-trigger" id="admin-trigger" type="button" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 19 6v5c0 4.5-2.8 8-7 10-4.2-2-7-5.5-7-10V6l7-3Z"/><path d="m9 12 2 2 4-4"/></svg>
+            <span>Admin</span>
+          </button>
           <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Tungi rejimni yoqish" aria-pressed="false" data-i18n-aria="toggleTheme">
             <svg class="theme-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.5"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg>
             <svg class="theme-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.2 15.3A8.5 8.5 0 0 1 8.7 3.8 8.6 8.6 0 1 0 20.2 15.3Z"/></svg>
@@ -85,6 +89,52 @@
           <button class="category" type="button" data-gender="unisex" data-i18n="unisex">Uniseks</button>
         </nav>
         <div class="product-grid" id="product-grid" aria-live="polite"></div>
+      </section>
+
+      <section class="admin-panel" id="admin-panel" aria-labelledby="admin-panel-title" hidden>
+        <header class="admin-panel-header">
+          <div>
+            <p class="eyebrow">ATTAR ALII · ADMIN</p>
+            <h2 id="admin-panel-title">Mahsulotlarni boshqarish</h2>
+          </div>
+          <div class="admin-panel-actions">
+            <button class="admin-primary-button" id="admin-send-report" type="button">Telegram’ga hisobot</button>
+            <button class="admin-secondary-button" id="admin-refresh" type="button" title="Yangilash" aria-label="Yangilash">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9a7 7 0 0 1 11.6-2L20 12M4 12l2.8 5a7 7 0 0 0 11.6-2"/></svg>
+            </button>
+            <button class="admin-primary-button" id="admin-add-product" type="button"><span aria-hidden="true">+</span> Yangi mahsulot</button>
+            <button class="admin-secondary-button" id="admin-close" type="button" title="Yopish" aria-label="Yopish">×</button>
+          </div>
+        </header>
+        <nav class="admin-tabs" aria-label="Admin bo‘limlari">
+          <button class="admin-tab active" type="button" data-admin-tab="products">Mahsulotlar</button>
+          <button class="admin-tab" type="button" data-admin-tab="popular">Ko‘p ko‘rilgan</button>
+          <button class="admin-tab" type="button" data-admin-tab="users">Mijozlar</button>
+        </nav>
+        <section class="admin-view" id="admin-view-products">
+          <p class="admin-feedback" id="admin-feedback" role="status" aria-live="polite"></p>
+          <div class="admin-product-list" id="admin-product-list"></div>
+        </section>
+        <section class="admin-view" id="admin-view-popular" hidden>
+          <header class="admin-data-heading">
+            <div><h3>Eng ko‘p ko‘rilgan iforlar</h3><p>Har bir foydalanuvchining sessiyadagi birinchi ko‘rishi hisoblanadi.</p></div>
+            <span class="admin-user-total" id="admin-analytics-user-total"></span>
+          </header>
+          <div class="admin-insights-list" id="admin-top-viewed"></div>
+        </section>
+        <section class="admin-view" id="admin-view-users" hidden>
+          <header class="admin-data-heading">
+            <div><h3>Barcha ro‘yxatdan o‘tgan foydalanuvchilar</h3><p id="admin-user-count">Yuklanmoqda…</p></div>
+          </header>
+          <label class="visually-hidden" for="admin-user-search">Foydalanuvchini qidirish</label>
+          <input class="admin-user-search" id="admin-user-search" type="search" placeholder="Ism, telefon yoki Telegram ID bo‘yicha qidiring">
+          <div class="admin-user-list" id="admin-user-list"></div>
+          <div class="admin-pagination">
+            <button class="admin-secondary-button" id="admin-users-prev" type="button" disabled>←</button>
+            <span id="admin-users-page">1</span>
+            <button class="admin-secondary-button" id="admin-users-next" type="button" disabled>→</button>
+          </div>
+        </section>
       </section>
 
       <footer class="footer"><span>Attar Alii.</span><span data-i18n="footer">Extra original parfum</span></footer>
@@ -156,6 +206,45 @@
           <textarea id="order-note" name="note" rows="2" maxlength="300" placeholder="Masalan: sovg‘a qadoqda bo‘lsin" data-i18n-placeholder="notePlaceholder"></textarea>
           <button class="submit-order" type="submit"><span data-i18n="placeOrder">Buyurtma berish</span><span id="submit-total">0 so‘m</span></button>
           <p class="form-hint" id="form-hint" data-i18n="telegramHint">Buyurtma Telegram orqali yuboriladi.</p>
+        </form>
+      </section>
+    </div>
+
+    <div class="overlay admin-overlay" id="admin-product-overlay" hidden>
+      <section class="checkout-sheet admin-product-sheet" role="dialog" aria-modal="true" aria-labelledby="admin-product-title">
+        <div class="sheet-grip" aria-hidden="true"></div>
+        <header class="sheet-header">
+          <div><p class="eyebrow">ATTAR ALII · ADMIN</p><h2 id="admin-product-title">Yangi mahsulot</h2></div>
+          <button class="close-button" id="admin-product-cancel" type="button" aria-label="Yopish">×</button>
+        </header>
+        <form id="admin-product-form" enctype="multipart/form-data">
+          <label class="field-label" for="admin-product-name">Mahsulot nomi</label>
+          <input id="admin-product-name" name="name" maxlength="100" required>
+          <label class="field-label" for="admin-product-description">Tavsif</label>
+          <textarea id="admin-product-description" name="description" rows="2" maxlength="1000"></textarea>
+          <label class="field-label" for="admin-product-gender">Kategoriya</label>
+          <select id="admin-product-gender" name="gender">
+            <option value="">Ko‘rsatilmagan</option>
+            <option value="men">Erkaklar</option>
+            <option value="women">Ayollar</option>
+            <option value="unisex">Uniseks</option>
+          </select>
+          <fieldset class="admin-prices-field">
+            <legend class="field-label">Hajm va narxlar</legend>
+            <div class="admin-size-price-grid">
+              <label class="admin-size-price"><input type="checkbox" value="10"><span>10 ml</span><input data-admin-price="10" inputmode="numeric" placeholder="100 000" aria-label="10 ml narxi" disabled></label>
+              <label class="admin-size-price"><input type="checkbox" value="20"><span>20 ml</span><input data-admin-price="20" inputmode="numeric" placeholder="200 000" aria-label="20 ml narxi" disabled></label>
+              <label class="admin-size-price"><input type="checkbox" value="30"><span>30 ml</span><input data-admin-price="30" inputmode="numeric" placeholder="300 000" aria-label="30 ml narxi" disabled></label>
+              <label class="admin-size-price"><input type="checkbox" value="50"><span>50 ml</span><input data-admin-price="50" inputmode="numeric" placeholder="500 000" aria-label="50 ml narxi" disabled></label>
+              <label class="admin-size-price"><input type="checkbox" value="100"><span>100 ml</span><input data-admin-price="100" inputmode="numeric" placeholder="900 000" aria-label="100 ml narxi" disabled></label>
+            </div>
+          </fieldset>
+          <label class="admin-availability"><input id="admin-product-available" type="checkbox" checked><span>Mavjud</span></label>
+          <label class="field-label" for="admin-product-image">Mahsulot rasmi <span class="optional" id="admin-image-optional"></span></label>
+          <input id="admin-product-image" name="image" type="file" accept="image/jpeg,image/png,image/webp">
+          <p class="form-hint admin-upload-hint">JPEG, PNG yoki WebP · 5 MB gacha</p>
+          <p class="admin-form-error" id="admin-form-error" role="alert"></p>
+          <button class="submit-order" id="admin-product-save" type="submit"><span>Saqlash</span></button>
         </form>
       </section>
     </div>
