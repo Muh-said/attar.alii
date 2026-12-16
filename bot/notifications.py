@@ -76,6 +76,7 @@ async def notify_admin(
     order_id: str,
     order: Order,
     telegram_id: int,
+    telegram_username: str = "",
 ) -> bool:
     chat_ids = parse_admin_chat_ids(admin_chat_id)
     if not chat_ids:
@@ -87,7 +88,7 @@ async def notify_admin(
 
     any_notified = False
     for chat_id in chat_ids:
-        order_text = format_order(order_id, order, telegram_id)
+        order_text = format_order(order_id, order, telegram_id, telegram_username)
         try:
             photo = _order_photo_source(order)
             if photo is None:

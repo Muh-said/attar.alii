@@ -638,7 +638,7 @@ class AdminNotificationTests(unittest.IsolatedAsyncioTestCase):
     async def test_admin_gets_html_formatted_order(self):
         bot = AsyncMock()
 
-        sent = await notify_admin(bot, "9001", "ORDER1", self.make_order(), 123)
+        sent = await notify_admin(bot, "9001", "ORDER1", self.make_order(), 123, "ali_perfume")
 
         self.assertTrue(sent)
         bot.send_photo.assert_awaited_once()
@@ -647,8 +647,20 @@ class AdminNotificationTests(unittest.IsolatedAsyncioTestCase):
         caption = bot.send_photo.await_args.kwargs["caption"]
         self.assertIn("ORDER1", caption)
         self.assertIn("Gaba", caption)
+        self.assertIn("@ali_perfume", caption)
+        self.assertIn("https://t.me/ali_perfume", caption)
+        self.assertIn("123", caption)
         self.assertIsNotNone(bot.send_photo.await_args.kwargs["reply_markup"])
         bot.send_message.assert_not_awaited()
+
+    async def test_admin_gets_profile_link_when_user_has_no_username(self):
+        bot = AsyncMock()
+
+        await notify_admin(bot, "9001", "ORDER6", self.make_order(), 123)
+
+        caption = bot.send_photo.await_args.kwargs["caption"]
+        self.assertIn("tg://user?id=123", caption)
+        self.assertIn("ID <code>123</code>", caption)
 
     async def test_admin_gets_bundled_product_photo_with_order(self):
         bot = AsyncMock()

@@ -763,7 +763,7 @@ async def place_order(
     asyncio.create_task(sync_order_reports(database_path))
     asyncio.create_task(record_order_sales(order, f"ID: {customer.id} ({order.customer_name})"))
     admin_notified = await notify_admin(
-        bot, admin_chat_id, order_id, order, customer.id
+        bot, admin_chat_id, order_id, order, customer.id, customer.username or ""
     )
 
     _carts.pop(customer.id, None)

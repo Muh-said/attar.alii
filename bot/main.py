@@ -393,7 +393,7 @@ async def save_and_notify_order(
         order = replace(order, total=0, payment_method="on_receipt", loyalty_reward=True)
     schedule_post_order_tasks(order, telegram_id, order.customer_name)
     admin_notified = await notify_admin(
-        bot, ADMIN_CHAT_ID, order_id, order, telegram_id
+        bot, ADMIN_CHAT_ID, order_id, order, telegram_id, username
     )
     if order.lat is not None and order.lng is not None:
         add_saved_address(
@@ -472,7 +472,7 @@ async def receive_order(message: Message, bot: Bot) -> None:
         )
     schedule_post_order_tasks(order, customer.id, order.customer_name)
     admin_notified = await notify_admin(
-        bot, ADMIN_CHAT_ID, order_id, order, customer.id
+        bot, ADMIN_CHAT_ID, order_id, order, customer.id, customer.username or ""
     )
     if order.payment_method == "telegram":
         try:

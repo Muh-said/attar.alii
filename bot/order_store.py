@@ -1068,7 +1068,12 @@ def save_order(
     return order_id
 
 
-def format_order(order_id: str, order: Order, telegram_id: int) -> str:
+def format_order(
+    order_id: str,
+    order: Order,
+    telegram_id: int,
+    telegram_username: str = "",
+) -> str:
     items = "\n".join(
         f"• {html.escape(line.name)} · {line.size_ml} ml × {line.quantity} = "
         f"{format_price(line.unit_price * line.quantity)} so'm"
@@ -1082,12 +1087,18 @@ def format_order(order_id: str, order: Order, telegram_id: int) -> str:
     payment = {"on_receipt": "Qabul qilganda", "telegram": "Telegram", "click": "Click"}.get(
         order.payment_method, order.payment_method
     )
+    clean_username = telegram_username.strip().lstrip("@")
+    telegram_profile = (
+        f'<a href="https://t.me/{html.escape(clean_username, quote=True)}">@{html.escape(clean_username)}</a>'
+        if clean_username
+        else f'<a href="tg://user?id={telegram_id}">Telegram profilini ochish</a>'
+    )
     details = [
         f"🧴 <b>Yangi buyurtma #{order_id}</b>",
         f"Sana/vaqt: {datetime.now(timezone).strftime('%Y-%m-%d %H:%M:%S %Z')}",
         f"Mijoz: {html.escape(order.customer_name)}",
         f"Telefon: {html.escape(order.phone)}",
-        f"Telegram ID: <code>{telegram_id}</code>",
+        f"Telegram: {telegram_profile} · ID <code>{telegram_id}</code>",
         f"Turi: {fulfillment}",
         f"To'lov: {payment}",
     ]
