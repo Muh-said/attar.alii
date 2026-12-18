@@ -113,6 +113,8 @@
         </nav>
         <section class="admin-view" id="admin-view-products">
           <p class="admin-feedback" id="admin-feedback" role="status" aria-live="polite"></p>
+          <label class="visually-hidden" for="admin-product-search">Mahsulotlarni qidirish</label>
+          <input class="admin-product-search" id="admin-product-search" type="search" placeholder="Mahsulot nomi bo‘yicha qidiring" autocomplete="off">
           <div class="admin-product-list" id="admin-product-list"></div>
         </section>
         <section class="admin-view" id="admin-view-popular" hidden>
@@ -242,6 +244,7 @@
           <label class="admin-availability"><input id="admin-product-available" type="checkbox" checked><span>Mavjud</span></label>
           <label class="field-label" for="admin-product-image">Mahsulot rasmi <span class="optional" id="admin-image-optional"></span></label>
           <input id="admin-product-image" name="image" type="file" accept="image/jpeg,image/png,image/webp">
+          <label class="admin-remove-image" id="admin-remove-image-wrap" hidden><input id="admin-remove-image" type="checkbox"><span>Joriy rasmni olib tashlash</span></label>
           <p class="form-hint admin-upload-hint">JPEG, PNG yoki WebP · 5 MB gacha</p>
           <p class="admin-form-error" id="admin-form-error" role="alert"></p>
           <button class="submit-order" id="admin-product-save" type="submit"><span>Saqlash</span></button>

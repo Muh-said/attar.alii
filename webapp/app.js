@@ -72,6 +72,7 @@ const languageMenu = document.querySelector("#language-menu");
 const adminTrigger = document.querySelector("#admin-trigger");
 const adminPanel = document.querySelector("#admin-panel");
 const adminProductList = document.querySelector("#admin-product-list");
+const adminProductSearch = document.querySelector("#admin-product-search");
 const adminFeedback = document.querySelector("#admin-feedback");
 const adminTopViewed = document.querySelector("#admin-top-viewed");
 const adminAnalyticsUserTotal = document.querySelector("#admin-analytics-user-total");
@@ -95,6 +96,7 @@ const telegramWebApp = window.Telegram?.WebApp;
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const HERO_IMAGE_ROTATION_MS = 30_000;
 const HERO_IMAGE_REFRESH_MS = 5 * 60_000;
+const CATALOG_REFRESH_MS = 60_000;
 let heroImagePool = [];
 let heroImageIndex = -1;
 let isAdmin = false;
@@ -362,7 +364,6 @@ async function refreshHeroImagePool() {
     }
   } catch { /* keep the last known image pool while offline */ }
 }
-
 async function loadProductCatalog() {
   try {
     const response = await fetch("/api/products", { cache: "no-store" });
@@ -988,11 +989,19 @@ async function refreshAdminDashboard() {
 }
 
 function renderAdminProducts() {
+  const query = adminProductSearch.value.trim().toLocaleLowerCase(currentLocaleInfo().lang);
+  const visibleProducts = adminProducts.filter((product) =>
+    product.name.toLocaleLowerCase(currentLocaleInfo().lang).includes(query),
+  );
   if (!adminProducts.length) {
     adminProductList.innerHTML = '<p class="admin-empty">Hozircha mahsulot yo‘q. Birinchi mahsulotni qo‘shing.</p>';
     return;
   }
-  adminProductList.innerHTML = adminProducts.map((product) => {
+  if (!visibleProducts.length) {
+    adminProductList.innerHTML = '<p class="admin-empty">Mos mahsulot topilmadi.</p>';
+    return;
+  }
+  adminProductList.innerHTML = visibleProducts.map((product) => {
     const prices = Object.entries(product.prices || {})
       .sort(([left], [right]) => Number(left) - Number(right))
       .map(([size, price]) => `${size} ml · ${money(price)}`)
@@ -1022,6 +1031,8 @@ function openAdminProductForm(product = null) {
   adminImageOptional.textContent = product ? "(rasmni almashtirish ixtiyoriy)" : "(majburiy)";
   adminProductTitle.textContent = product ? "Mahsulotni tahrirlash" : "Yangi mahsulot";
   adminProductImage.required = !product;
+    document.querySelector("#admin-remove-image").checked = false;
+    document.querySelector("#admin-remove-image-wrap").hidden = !product?.image;
   for (const option of adminProductForm.querySelectorAll(".admin-size-price")) {
     const checkbox = option.querySelector('input[type="checkbox"]');
     const priceInput = option.querySelector("[data-admin-price]");
@@ -1060,6 +1071,7 @@ adminUserSearch.addEventListener("input", () => {
   clearTimeout(adminUserSearchTimer);
   adminUserSearchTimer = window.setTimeout(() => loadAdminUsers(0), 250);
 });
+adminProductSearch.addEventListener("input", renderAdminProducts);
 adminUsersPrev.addEventListener("click", () => loadAdminUsers(adminUserPage - 1));
 adminUsersNext.addEventListener("click", () => loadAdminUsers(adminUserPage + 1));
 document.querySelector("#admin-send-report").addEventListener("click", async () => {
@@ -1144,6 +1156,7 @@ adminProductForm.addEventListener("submit", async (event) => {
   const payload = new FormData(adminProductForm);
   payload.set("prices", JSON.stringify(prices));
   payload.set("is_available", String(document.querySelector("#admin-product-available").checked));
+  payload.set("remove_image", String(document.querySelector("#admin-remove-image").checked));
   const endpoint = editingProductId
     ? `/api/admin/products/${encodeURIComponent(editingProductId)}`
     : "/api/admin/products";
@@ -1291,9 +1304,13 @@ function applyColorScheme() {
 loadProductCatalog().finally(applyLocale);
 window.setInterval(rotateHeroImage, HERO_IMAGE_ROTATION_MS);
 window.setInterval(() => {
+  if (!document.hidden) loadProductCatalog().finally(applyLocale);
+}, CATALOG_REFRESH_MS);
+window.setInterval(() => {
   if (!document.hidden) refreshHeroImagePool();
 }, HERO_IMAGE_REFRESH_MS);
 document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) loadProductCatalog().finally(applyLocale);
   if (!document.hidden) refreshHeroImagePool();
 });
 telegramWebApp?.onEvent?.("themeChanged", applyColorScheme);

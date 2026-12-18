@@ -614,6 +614,7 @@ async def _admin_product_form(
         "gender": gender or None,
         "prices": prices,
         "is_available": str(form.get("is_available", "true")).lower() == "true",
+        "remove_image": str(form.get("remove_image", "false")).lower() == "true",
     }, image_bytes, image_suffix
 
 
@@ -680,6 +681,10 @@ async def api_admin_update_product(request: web.Request) -> web.Response:
             image_ref = await _save_admin_product_image(image_bytes, image_suffix)
             if not update_product(DATABASE_PATH, product_id, "photo_file_id", image_ref):
                 raise InvalidOrder("Product image could not be updated.")
+            _PRODUCT_IMAGE_CACHE.pop(product_id, None)
+        elif cast(bool, fields["remove_image"]):
+            if not update_product(DATABASE_PATH, product_id, "photo_file_id", ""):
+                raise InvalidOrder("Product image could not be removed.")
             _PRODUCT_IMAGE_CACHE.pop(product_id, None)
         set_product_availability(
             DATABASE_PATH, product_id, cast(bool, fields["is_available"])
