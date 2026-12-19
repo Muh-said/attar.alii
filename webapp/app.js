@@ -372,7 +372,6 @@ async function loadProductCatalog() {
       const products = result.products.filter((product) =>
         product && /^[a-zA-Z0-9_-]{1,64}$/.test(product.id)
         && typeof product.name === "string" && product.prices && typeof product.prices === "object"
-        && product.is_available !== false
         && Object.entries(product.prices).some(([size, price]) => ["10", "20", "30", "50", "100"].includes(size) && Number.isSafeInteger(price) && price > 0),
       ).map((product) => ({
         ...product,
@@ -380,7 +379,7 @@ async function loadProductCatalog() {
         image: typeof product.image === "string" && (product.image.startsWith("/api/products/") || product.image.startsWith("/assets/")) ? product.image : "",
       }));
       PRODUCTS = products;
-      setHeroImagePool(products);
+      setHeroImagePool(products.filter((product) => product.is_available !== false));
     }
   } catch { /* use the bundled catalog when the API is unavailable */ }
   const availableIds = new Set(PRODUCTS.map((product) => product.id));
@@ -390,14 +389,16 @@ async function loadProductCatalog() {
     const id = key.slice(0, separator);
     const size = key.slice(separator + 1);
     const product = PRODUCTS.find((item) => item.id === id);
-    if (separator < 0 || !availableIds.has(id) || !product?.prices?.[size]) { delete cart[key]; cartChanged = true; }
+    if (separator < 0 || !availableIds.has(id) || product?.is_available === false || !product?.prices?.[size]) { delete cart[key]; cartChanged = true; }
   });
   if (cartChanged) saveCart();
   let naborsChanged = false;
   for (let index = nabors.length - 1; index >= 0; index -= 1) {
     const nabor = nabors[index];
-    const valid = nabor.paidIds.every((id) => PRODUCTS.find((item) => item.id === id)?.prices?.["10"])
-      && PRODUCTS.find((item) => item.id === nabor.freeId)?.prices?.["10"];
+    const valid = [...nabor.paidIds, nabor.freeId].every((id) => {
+      const product = PRODUCTS.find((item) => item.id === id);
+      return product && product.is_available !== false && product.prices?.["10"];
+    });
     if (!valid) { nabors.splice(index, 1); naborsChanged = true; }
   }
   if (naborsChanged) saveNabors();
@@ -476,17 +477,19 @@ function renderProducts() {
     && product.name.toLocaleLowerCase().includes(searchTerm.toLocaleLowerCase()),
   );
   grid.innerHTML = visibleProducts.map((product, index) => {
+    const isAvailable = product.is_available !== false;
     const sizes = Object.keys(product.prices).sort((left, right) => Number(left) - Number(right));
     const selectedSize = sizes.includes(String(selectedSizes[product.id])) ? String(selectedSizes[product.id]) : sizes[0];
     selectedSizes[product.id] = selectedSize;
     const genderBadge = product.gender ? `<span class="product-category">${escapeHtml(t(product.gender))}</span>` : "";
+    const stockBadge = isAvailable ? "" : `<span class="product-stock-badge">${escapeHtml(t("outOfStock"))}</span>`;
     return `
-    <article class="product-card" data-product-view="${escapeHtml(product.id)}" style="animation-delay:${index * 45}ms">
-      <div class="product-photo"><img src="${escapeHtml(product.image)}" alt="${escapeHtml(productText(product, "name"))}" loading="lazy" decoding="async">${genderBadge}</div>
+    <article class="product-card${isAvailable ? "" : " unavailable"}" data-product-view="${escapeHtml(product.id)}" style="animation-delay:${index * 45}ms">
+      <div class="product-photo"><img src="${escapeHtml(product.image)}" alt="${escapeHtml(productText(product, "name"))}" loading="lazy" decoding="async">${genderBadge}${stockBadge}</div>
       <div class="product-info"><h3 class="product-title">${escapeHtml(productText(product, "name"))}</h3>
-      <div class="size-options" role="group" aria-label="${escapeHtml(t("chooseSize"))}">${sizes.map((size) => `<button class="size-option${size === selectedSize ? " active" : ""}" type="button" data-size="${escapeHtml(product.id)}" data-value="${size}" aria-pressed="${size === selectedSize}">${size} ml</button>`).join("")}</div>
+      <div class="size-options" role="group" aria-label="${escapeHtml(t("chooseSize"))}">${sizes.map((size) => `<button class="size-option${size === selectedSize ? " active" : ""}" type="button" data-size="${escapeHtml(product.id)}" data-value="${size}" aria-pressed="${size === selectedSize}"${isAvailable ? "" : " disabled"}>${size} ml</button>`).join("")}</div>
       <div class="product-price-row"><span>${selectedSize} ml</span><strong class="product-price">${money(product.prices[selectedSize])}</strong></div>
-      <button class="product-action" type="button" data-add="${escapeHtml(product.id)}" data-size="${selectedSize}" aria-pressed="false">${iconSvg("plus")}<span class="action-label"></span></button></div>
+      <button class="product-action" type="button" data-add="${escapeHtml(product.id)}" data-size="${selectedSize}" aria-pressed="false"${isAvailable ? "" : " disabled"}>${iconSvg("plus")}<span class="action-label"></span></button></div>
     </article>`;
   }).join("");
   initIcons(grid);
@@ -558,14 +561,18 @@ function renderSheetLines() {
 function renderControl(id, size, animate = true) {
   const button = grid.querySelector(`[data-add="${id}"]`);
   if (!button) return;
+  const product = PRODUCTS.find((item) => item.id === id);
+  const unavailable = product?.is_available === false;
   const quantity = cart[`${id}:${size}`] || 0;
+  button.disabled = unavailable;
   button.classList.toggle("in-cart", quantity > 0);
-  button.setAttribute("aria-pressed", String(quantity > 0));
-  button.querySelector(".action-label").textContent = quantity ? t("inCart", { count: quantity }) : t("addToCart");
-  setIcon(button.querySelector("svg.ico"), quantity ? "check" : "plus", animate);
+  button.setAttribute("aria-pressed", String(!unavailable && quantity > 0));
+  button.querySelector(".action-label").textContent = unavailable ? t("outOfStock") : quantity ? t("inCart", { count: quantity }) : t("addToCart");
+  setIcon(button.querySelector("svg.ico"), !unavailable && quantity ? "check" : "plus", animate);
 }
 
 function setQuantity(id, size, quantity) {
+  if (PRODUCTS.find((product) => product.id === id)?.is_available === false) return;
   const next = Math.max(0, Math.min(20, quantity));
   const variant = `${id}:${size}`;
   if (next === (cart[variant] || 0)) return;
@@ -659,7 +666,7 @@ document.querySelector("#product-query").addEventListener("keydown", (event) => 
 });
 
 function renderNaborModal() {
-  const tenMlProducts = PRODUCTS.filter((product) => Number(product?.prices?.["10"]) > 0);
+  const tenMlProducts = PRODUCTS.filter((product) => product.is_available !== false && Number(product?.prices?.["10"]) > 0);
   if (naborDraft.paidIds.length < 5) {
     naborStatus.textContent = t("naborStepPaid", { count: naborDraft.paidIds.length });
   } else if (!naborDraft.freeId) {
@@ -1062,7 +1069,6 @@ document.querySelector("#admin-close").addEventListener("click", () => {
   adminPanel.hidden = true;
   document.querySelector("#menu").scrollIntoView({ behavior: "smooth", block: "start" });
 });
-document.querySelector("#admin-refresh").addEventListener("click", refreshAdminDashboard);
 document.querySelector("#admin-add-product").addEventListener("click", () => openAdminProductForm());
 document.querySelectorAll("[data-admin-tab]").forEach((button) => {
   button.addEventListener("click", () => showAdminTab(button.dataset.adminTab));
@@ -1074,23 +1080,6 @@ adminUserSearch.addEventListener("input", () => {
 adminProductSearch.addEventListener("input", renderAdminProducts);
 adminUsersPrev.addEventListener("click", () => loadAdminUsers(adminUserPage - 1));
 adminUsersNext.addEventListener("click", () => loadAdminUsers(adminUserPage + 1));
-document.querySelector("#admin-send-report").addEventListener("click", async () => {
-  const button = document.querySelector("#admin-send-report");
-  button.disabled = true;
-  try {
-    const response = await fetch("/api/admin/send-view-report", {
-      method: "POST",
-      headers: adminHeaders(),
-    });
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error || "Hisobot yuborilmadi.");
-    showToast("Hisobot Telegram’ga yuborildi.");
-  } catch (error) {
-    showToast(error.message || "Hisobot yuborilmadi.");
-  } finally {
-    button.disabled = false;
-  }
-});
 document.querySelector("#admin-product-cancel").addEventListener("click", closeAdminProductForm);
 adminProductOverlay.addEventListener("click", (event) => {
   if (event.target === adminProductOverlay) closeAdminProductForm();
