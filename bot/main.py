@@ -99,7 +99,7 @@ def version_webapp_url(url: str) -> str:
         for key, value in parse_qsl(parsed_url.query, keep_blank_values=True)
         if key != "ui"
     ]
-    query.append(("ui", "attar-ui-7"))
+    query.append(("ui", "attar-ui-8"))
     return urlunsplit(parsed_url._replace(query=urlencode(query)))
 
 

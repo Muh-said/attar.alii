@@ -28,7 +28,7 @@
 }
 
 * { box-sizing: border-box; }
-html { scroll-behavior: smooth; }
+html { scroll-behavior: smooth; overflow-x: clip; }
 body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--sans); -webkit-font-smoothing: antialiased; transition: background-color .18s, color .18s; }
 button, input, textarea { font: inherit; }
 button { color: inherit; }
@@ -517,9 +517,16 @@ body {
 }
 @media (max-width: 560px) {
   .page-shell { width: min(100% - 24px, 430px); }
-  .topbar { height: 62px; }
-  .brand-logo { width: 38px; height: 38px; }
-  .brand-name { font-size: 24px; }
+  .topbar { height: 62px; gap: 8px; }
+  .brand { min-width: 0; gap: 6px; }
+  .brand-logo { width: 34px; height: 34px; flex-basis: 34px; }
+  .brand-name { overflow: hidden; font-size: 21px; white-space: nowrap; text-overflow: ellipsis; }
+  .topbar-tools { gap: 5px; }
+  .admin-trigger { min-height: 34px; gap: 5px; padding: 0 8px; }
+  .admin-trigger svg { width: 14px; height: 14px; }
+  .theme-toggle { width: 42px; flex-basis: 42px; }
+  .language-trigger { width: 112px; min-width: 0; max-width: 112px; gap: 5px; overflow: hidden; padding: 0 8px; }
+  #language-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .hero {
     min-height: 440px;
     margin-left: calc(50% - 50vw);
@@ -554,6 +561,11 @@ body {
   .product-info { padding: 10px; }
   .product-title { min-height: 38px; font-size: 12px; }
   .product-action { min-height: 38px; padding: 0 5px; font-size: 10px; }
+}
+@media (max-width: 380px) {
+  .admin-trigger { width: 36px; min-width: 36px; padding: 0; }
+  .admin-trigger span { display: none; }
+  .language-trigger { width: 82px; max-width: 82px; padding: 0 6px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .hero-copy, .hero-image.nabor-banner, .product-card { animation: none; }
