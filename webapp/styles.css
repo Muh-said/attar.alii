@@ -378,7 +378,7 @@ body {
     radial-gradient(ellipse at 93% 48%, rgb(224 190 139 / 20%), transparent 28rem),
     linear-gradient(135deg, rgb(255 255 255 / 28%), transparent 54%);
 }
-.page-shell { width: min(100% - 48px, 1120px); }
+.page-shell { width: min(100% - 40px, 1120px); }
 .topbar {
   position: relative;
   z-index: 4;
@@ -485,6 +485,9 @@ body {
 .category.active { background: var(--green); color: #fff; box-shadow: none; }
 .product-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
 .product-card { display: flex; flex-direction: column; border: 1px solid color-mix(in srgb, var(--line) 78%, transparent); border-radius: 8px; background: var(--panel); box-shadow: 0 7px 22px rgb(31 47 39 / 7%); animation: rise-in .45s both; }
+.product-card.unavailable { filter: grayscale(1); }
+.product-card.unavailable .product-info { opacity: .62; }
+.product-stock-badge { position: absolute; z-index: 1; top: 10px; right: 10px; max-width: calc(100% - 20px); padding: 6px 8px; border-radius: 4px; background: #39413d; color: #fff; font-size: 9px; font-weight: 700; line-height: 1.25; text-align: center; }
 .product-photo { aspect-ratio: 4 / 4.7; border-radius: 7px 7px 0 0; background: #dfe5dc; }
 .product-photo img { width: 100%; height: 100%; display: block; object-fit: cover; object-position: center; }
 .product-category { top: 10px; left: 10px; border-radius: 4px; background: rgb(249 250 245 / 92%); color: var(--green); font-size: 9px; }
@@ -493,6 +496,7 @@ body {
 .size-options { gap: 5px; margin: 12px 0 8px; }
 .size-option { min-height: 32px; border-radius: 5px; font-size: 10px; }
 .size-option.active { border-color: var(--green); background: var(--green); }
+.size-option:disabled, .product-action:disabled { cursor: not-allowed; }
 .product-price-row { min-height: 27px; margin-bottom: 8px; font-size: 11px; }
 .product-price { color: var(--red); font-size: 12px; }
 .product-action { min-height: 42px; border: 1px solid var(--green); border-radius: 6px; background: transparent; color: var(--green); font-size: 11px; }
@@ -512,7 +516,7 @@ body {
   .size-option { font-size: 9px; }
 }
 @media (max-width: 560px) {
-  .page-shell { width: min(100% - 28px, 430px); }
+  .page-shell { width: min(100% - 24px, 430px); }
   .topbar { height: 62px; }
   .brand-logo { width: 38px; height: 38px; }
   .brand-name { font-size: 24px; }
@@ -581,6 +585,7 @@ body {
 .admin-panel-header .eyebrow { margin-bottom: 5px; }
 .admin-panel-header h2 { font-size: 30px; }
 .admin-panel-actions { display: flex; align-items: center; gap: 8px; }
+.admin-panel { border-radius: 8px; box-shadow: none; }
 .admin-primary-button { border-color: var(--green); background: var(--green); color: #fff; }
 .admin-primary-button span { font-size: 18px; font-weight: 400; line-height: 1; }
 .admin-secondary-button { min-width: 38px; padding: 0 9px; font-size: 18px; }
@@ -625,9 +630,9 @@ body {
 :root[data-theme="dark"] .admin-status.available { background: #254a36; color: #a7d6b3; }
 :root[data-theme="dark"] .admin-status.unavailable { background: #4a302b; color: #f0ad92; }
 @media (max-width: 560px) {
-  .admin-panel { margin: 24px 0 14px; padding: 14px; }
-  .admin-panel-header { align-items: flex-start; }
-  .admin-panel-header h2 { font-size: 24px; }
+  .admin-panel { margin: 20px 0 14px; padding: 12px; }
+  .admin-panel-header { align-items: stretch; flex-direction: column; gap: 10px; }
+  .admin-panel-header h2 { font-size: 22px; }
   .admin-panel-actions { gap: 5px; }
   .admin-primary-button { gap: 5px; min-height: 36px; padding: 0 8px; font-size: 10px; }
   .admin-panel-actions .admin-secondary-button { min-width: 34px; min-height: 36px; padding: 0 7px; }
@@ -671,8 +676,6 @@ body {
 :root[data-theme="dark"] .admin-insight-count strong { color: #b2d8be; }
 :root[data-theme="dark"] .admin-rank { color: #e2bd78; }
 @media (max-width: 560px) {
-  .admin-panel-actions #admin-send-report { width: 36px; min-width: 36px; overflow: hidden; padding: 0; font-size: 0; }
-  .admin-panel-actions #admin-send-report::before { content: "↗"; font-size: 16px; }
   .admin-insight-row { grid-template-columns: 24px minmax(0, 1fr) 70px; gap: 8px; }
   .admin-insight-count.recent { display: none; }
   .admin-user-row { grid-template-columns: minmax(0, 1fr) auto; gap: 7px 10px; }

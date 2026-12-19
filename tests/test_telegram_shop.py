@@ -22,8 +22,8 @@ from bot.geocoding import reverse_geocode
 from bot.keyboards import main_menu_keyboard
 from bot.main import InvalidInitData, api_admin_analytics, api_admin_create_product, api_admin_delete_product, api_admin_send_view_report, api_admin_update_product, api_admin_users, api_config, api_create_order, api_product_image, api_products, api_record_product_views, normalize_phone, save_and_notify_order, validate_telegram_init_data, version_webapp_url
 from bot.notifications import notify_admin
-from bot.orders import build_order, format_delivery_address
-from bot.order_store import create_product, get_customer_by_telegram, get_products, is_admin, link_customer_phone, list_customer_orders, save_order, set_customer_name
+from bot.orders import InvalidOrder, build_order, format_delivery_address
+from bot.order_store import create_product, get_customer_by_telegram, get_products, is_admin, link_customer_phone, list_customer_orders, save_order, set_customer_name, set_product_availability
 from bot.telegram_shop import (
     cart_keyboard,
     cart_message_text,
@@ -153,6 +153,36 @@ class WebProductApiTests(unittest.IsolatedAsyncioTestCase):
             product = next(item for item in json.loads(products_response.text)["products"] if item["id"] == product_id)
             self.assertEqual(product["image"], f"/api/products/{product_id}/image")
             self.assertEqual(image_response.body, b"image-bytes")
+
+    async def test_unavailable_product_remains_in_public_catalog(self):
+        with TemporaryDirectory() as temp_dir:
+            database_path = Path(temp_dir) / "products.sqlite3"
+            product_id = create_product(database_path, "Out of stock perfume", 21000, "", "", 9001)
+            self.assertTrue(set_product_availability(database_path, product_id, False))
+
+            with patch("bot.main.DATABASE_PATH", database_path):
+                response = await api_products(SimpleNamespace(headers={}))
+
+        product = next(item for item in json.loads(response.text)["products"] if item["id"] == product_id)
+        self.assertFalse(product["is_available"])
+
+
+class OrderAvailabilityTests(unittest.TestCase):
+    def test_unavailable_products_cannot_be_ordered_or_added_to_a_set(self):
+        products = {product_id: dict(product) for product_id, product in PRODUCTS.items()}
+        product_ids = list(products)
+        unavailable_id = product_ids[0]
+        products[unavailable_id]["is_available"] = False
+        customer = {"name": "Ali", "phone": "+998901234567", "fulfillment": "pickup", "address": "", "note": ""}
+
+        with self.assertRaises(InvalidOrder):
+            build_order({**customer, "items": [{"id": unavailable_id, "quantity": 1}]}, products=products)
+
+        with self.assertRaises(InvalidOrder):
+            build_order({
+                **customer,
+                "nabors": [{"paid_ids": product_ids[:5], "free_id": product_ids[5]}],
+            }, products=products)
 
 
 class WebAdminProductApiTests(unittest.IsolatedAsyncioTestCase):
@@ -614,6 +644,9 @@ class MiniAppFrontendTests(unittest.TestCase):
         app_js = (
             Path(__file__).resolve().parents[1] / "webapp" / "app.js"
         ).read_text(encoding="utf-8")
+        index_html = (
+            Path(__file__).resolve().parents[1] / "webapp" / "index.html"
+        ).read_text(encoding="utf-8")
 
         self.assertIn('fetch("/api/orders"', app_js)
         self.assertIn("X-Telegram-Init-Data", app_js)
@@ -625,7 +658,11 @@ class MiniAppFrontendTests(unittest.TestCase):
         self.assertIn("IntersectionObserver", app_js)
         self.assertIn("loadAdminAnalytics", app_js)
         self.assertIn("loadAdminUsers", app_js)
-        self.assertIn("/api/admin/send-view-report", app_js)
+        self.assertNotIn("/api/admin/send-view-report", app_js)
+        self.assertIn('id="admin-add-product"', index_html)
+        self.assertIn('id="admin-close"', index_html)
+        self.assertNotIn('id="admin-refresh"', index_html)
+        self.assertNotIn('id="admin-send-report"', index_html)
 
 
 class AdminNotificationTests(unittest.IsolatedAsyncioTestCase):
