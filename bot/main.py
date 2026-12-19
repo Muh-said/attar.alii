@@ -99,7 +99,7 @@ def version_webapp_url(url: str) -> str:
         for key, value in parse_qsl(parsed_url.query, keep_blank_values=True)
         if key != "ui"
     ]
-    query.append(("ui", "attar-ui-8"))
+    query.append(("ui", "attar-ui-7"))
     return urlunsplit(parsed_url._replace(query=urlencode(query)))
 
 
@@ -799,7 +799,10 @@ async def api_admin_send_view_report(request: web.Request) -> web.Response:
 
 
 async def api_products(request: web.Request) -> web.Response:
-    products = get_products(DATABASE_PATH, available_only=False)
+    is_admin_session = authenticated_admin_id(
+        request.headers.get("X-Telegram-Init-Data", "")
+    ) is not None
+    products = get_products(DATABASE_PATH, available_only=not is_admin_session)
     response_products: list[dict[str, object]] = []
     for product_id, product in products.items():
         photo = str(product.get("photo_file_id", ""))

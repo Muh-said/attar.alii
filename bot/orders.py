@@ -92,8 +92,6 @@ def build_order(
         if variant in seen:
             raise InvalidOrder("Savatda takrorlangan hajm bor.")
         product = catalog[product_id]
-        if product.get("is_available", True) is False:
-            raise InvalidOrder("Tanlangan mahsulot hozir mavjud emas.")
         prices = product.get("prices", {})
         if not isinstance(prices, Mapping) or str(size_ml) not in prices:
             raise InvalidOrder("Tanlangan hajm bu mahsulot uchun mavjud emas.")
@@ -131,11 +129,6 @@ def build_order(
             or free_id in paid_ids
         ):
             raise InvalidOrder("Nabor uchun 5 ta har xil 10 ml va 1 ta tekin atir tanlang.")
-        if any(
-            catalog[product_id].get("is_available", True) is False
-            for product_id in [*paid_ids, free_id]
-        ):
-            raise InvalidOrder("Nabordagi mahsulotlardan biri hozir mavjud emas.")
         for pid in paid_ids:
             product = catalog[pid]
             price_10 = product.get("prices", {}).get("10")
