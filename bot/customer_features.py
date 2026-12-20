@@ -18,6 +18,8 @@ from bot.order_store import (
     get_products,
     is_admin,
     list_customer_orders,
+    list_removable_admins,
+    remove_admin,
     set_product_availability,
     update_product,
 )
@@ -75,6 +77,7 @@ class AddAdminState(StatesGroup):
 def _admin_menu() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="Admin qo'shish", callback_data="admin:add_admin")],
+        [InlineKeyboardButton(text="Adminni o'chirish", callback_data="admin:remove_admin")],
         [InlineKeyboardButton(text="Mahsulot qo'shish", callback_data="admin:add")],
         [InlineKeyboardButton(text="Mahsulotlar ro'yxati", callback_data="admin:products:0")],
         [InlineKeyboardButton(text="Tahrirlash", callback_data="admin:edit:0")],
@@ -318,6 +321,69 @@ async def save_admin_id(message: Message, state: FSMContext, database_path: Path
     )
 
 
+@router.callback_query(F.data == "admin:remove_admin")
+async def choose_admin_to_remove(callback: CallbackQuery, database_path: Path) -> None:
+    if not is_admin(database_path, callback.from_user.id):
+        await callback.answer("Bu amal faqat admin uchun.", show_alert=True)
+        return
+    admin_ids = list_removable_admins(database_path)
+    if not admin_ids:
+        await callback.answer("O'chirish mumkin bo'lgan admin topilmadi.", show_alert=True)
+        return
+    rows = [[InlineKeyboardButton(
+        text=f"Admin ID: {telegram_id}",
+        callback_data=f"admin:remove_admin:select:{telegram_id}",
+    )] for telegram_id in admin_ids]
+    rows.append([InlineKeyboardButton(text="Orqaga", callback_data="admin:menu")])
+    await callback.answer()
+    if isinstance(callback.message, Message):
+        await callback.message.edit_text(
+            "O'chirish uchun adminni tanlang:",
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=rows),
+        )
+
+
+@router.callback_query(F.data.regexp(r"^admin:remove_admin:select:\d+$"))
+async def confirm_admin_removal_prompt(callback: CallbackQuery, database_path: Path) -> None:
+    if not is_admin(database_path, callback.from_user.id):
+        await callback.answer("Bu amal faqat admin uchun.", show_alert=True)
+        return
+    telegram_id = int((callback.data or "").rsplit(":", 1)[-1])
+    if telegram_id == callback.from_user.id:
+        await callback.answer("O'zingizni adminlikdan o'chira olmaysiz.", show_alert=True)
+        return
+    if telegram_id not in list_removable_admins(database_path):
+        await callback.answer("Bu adminni o'chirish mumkin emas.", show_alert=True)
+        return
+    await callback.answer()
+    if isinstance(callback.message, Message):
+        await _edit_admin_message(
+            callback,
+            f"Admin ID <b>{telegram_id}</b> o'chirilsinmi?",
+            InlineKeyboardMarkup(inline_keyboard=[[
+                InlineKeyboardButton(
+                    text="Ha, adminni o'chirish",
+                    callback_data=f"admin:remove_admin:confirm:{telegram_id}",
+                ),
+                InlineKeyboardButton(text="Bekor qilish", callback_data="admin:remove_admin"),
+            ]]),
+        )
+
+
+@router.callback_query(F.data.regexp(r"^admin:remove_admin:confirm:\d+$"))
+async def remove_admin_member(callback: CallbackQuery, database_path: Path) -> None:
+    if not is_admin(database_path, callback.from_user.id):
+        await callback.answer("Bu amal faqat admin uchun.", show_alert=True)
+        return
+    telegram_id = int((callback.data or "").rsplit(":", 1)[-1])
+    if not remove_admin(database_path, telegram_id, callback.from_user.id):
+        await callback.answer("Admin o'chirilmadi.", show_alert=True)
+        return
+    await callback.answer("Admin o'chirildi.")
+    if isinstance(callback.message, Message):
+        await _edit_admin_message(callback, "Admin o'chirildi.", _admin_menu())
+
+
 @router.callback_query(F.data.regexp(r"^admin:products:\d+$"))
 async def show_admin_products(callback: CallbackQuery, database_path: Path) -> None:
     if not is_admin(database_path, callback.from_user.id):
@@ -532,7 +598,7 @@ async def choose_product_to_edit(callback: CallbackQuery, database_path: Path) -
     page = int((callback.data or "admin:edit:0").rsplit(":", 1)[-1])
     await callback.answer()
     if isinstance(callback.message, Message):
-        await callback.message.edit_text("Tahrirlash uchun mahsulotni tanlang:", reply_markup=_product_picker(get_products(database_path), "edit", page))
+        await callback.message.edit_text("Tahrirlash uchun mahsulotni tanlang:", reply_markup=_product_picker(get_products(database_path, available_only=False), "edit", page))
 
 
 @router.callback_query(F.data.regexp(r"^admin:delete:\d+$"))
@@ -543,7 +609,7 @@ async def choose_product_to_delete(callback: CallbackQuery, database_path: Path)
     page = int((callback.data or "admin:delete:0").rsplit(":", 1)[-1])
     await callback.answer()
     if isinstance(callback.message, Message):
-        await callback.message.edit_text("O'chirish uchun mahsulotni tanlang:", reply_markup=_product_picker(get_products(database_path), "delete", page))
+        await callback.message.edit_text("O'chirish uchun mahsulotni tanlang:", reply_markup=_product_picker(get_products(database_path, available_only=False), "delete", page))
 
 
 @router.callback_query(F.data.regexp(r"^admin:stock:\d+$"))
@@ -592,7 +658,7 @@ async def choose_edit_field(callback: CallbackQuery, state: FSMContext, database
         await callback.answer("Bu amal faqat admin uchun.", show_alert=True)
         return
     product_id = (callback.data or "").rsplit(":", 1)[-1]
-    product = get_products(database_path).get(product_id)
+    product = get_products(database_path, available_only=False).get(product_id)
     if product is None:
         await callback.answer("Mahsulot topilmadi.", show_alert=True)
         return
@@ -609,7 +675,7 @@ async def request_product_field(callback: CallbackQuery, state: FSMContext, data
         await callback.answer("Bu amal faqat admin uchun.", show_alert=True)
         return
     _, _, field, product_id = (callback.data or "").split(":", 3)
-    if field not in EDIT_FIELDS or product_id not in get_products(database_path):
+    if field not in EDIT_FIELDS or product_id not in get_products(database_path, available_only=False):
         await callback.answer("Mahsulot yoki maydon topilmadi.", show_alert=True)
         return
     await state.update_data(product_id=product_id, field=field)
@@ -704,7 +770,7 @@ async def confirm_product_delete_prompt(callback: CallbackQuery, database_path: 
         await callback.answer("Bu amal faqat admin uchun.", show_alert=True)
         return
     product_id = (callback.data or "").rsplit(":", 1)[-1]
-    product = get_products(database_path).get(product_id)
+    product = get_products(database_path, available_only=False).get(product_id)
     if product is None:
         await callback.answer("Mahsulot topilmadi.", show_alert=True)
         return

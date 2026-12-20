@@ -245,6 +245,41 @@ def add_admin(database_path: Path, telegram_id: int, added_by: int) -> bool:
         return cursor.rowcount == 1
 
 
+def list_removable_admins(database_path: Path) -> list[int]:
+    protected_ids = {int(value) for value in _admin_ids() if value.isdecimal()}
+    with closing(sqlite3.connect(database_path)) as connection, connection:
+        ensure_schema(connection)
+        rows = connection.execute(
+            """SELECT telegram_id FROM admin_members WHERE tenant_id = ?
+               UNION
+               SELECT l.telegram_id FROM users u
+               JOIN telegram_links l ON l.user_id = u.id AND l.tenant_id = u.tenant_id
+               WHERE u.tenant_id = ? AND u.role = 'admin'
+               ORDER BY 1""",
+            (TENANT_ID, TENANT_ID),
+        ).fetchall()
+    return [int(row[0]) for row in rows if int(row[0]) not in protected_ids]
+
+
+def remove_admin(database_path: Path, telegram_id: int, removed_by: int) -> bool:
+    if telegram_id <= 0 or removed_by <= 0 or telegram_id == removed_by:
+        return False
+    if str(telegram_id) in _admin_ids():
+        return False
+    with closing(sqlite3.connect(database_path)) as connection, connection:
+        ensure_schema(connection)
+        member_cursor = connection.execute(
+            "DELETE FROM admin_members WHERE tenant_id = ? AND telegram_id = ?",
+            (TENANT_ID, telegram_id),
+        )
+        role_cursor = connection.execute(
+            """UPDATE users SET role = 'customer' WHERE tenant_id = ? AND role = 'admin'
+               AND id IN (SELECT user_id FROM telegram_links WHERE tenant_id = ? AND telegram_id = ?)""",
+            (TENANT_ID, TENANT_ID, telegram_id),
+        )
+        return member_cursor.rowcount > 0 or role_cursor.rowcount > 0
+
+
 def get_customer_by_telegram(database_path: Path, telegram_id: int) -> dict[str, object] | None:
     database_path.parent.mkdir(parents=True, exist_ok=True)
     with closing(sqlite3.connect(database_path)) as connection, connection:

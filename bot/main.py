@@ -267,6 +267,19 @@ async def show_menu(message: Message, state: FSMContext, database_path: Path) ->
             parse_mode="HTML",
         )
         return
+    if profile is None and admin:
+        await state.clear()
+        await message.answer(
+            greeting,
+            reply_markup=main_menu_keyboard(
+                WEBAPP_URL,
+                is_admin=True,
+                is_courier=False,
+                language=language,
+            ),
+            parse_mode="HTML",
+        )
+        return
     if profile is None:
         await state.set_state(RegistrationState.contact)
         await message.answer(
