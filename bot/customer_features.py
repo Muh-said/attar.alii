@@ -10,6 +10,7 @@ from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 
 from bot.order_store import (
+    add_admin,
     create_product,
     deactivate_product,
     get_customer_by_telegram,
@@ -67,8 +68,13 @@ class EditProductState(StatesGroup):
     confirm = State()
 
 
+class AddAdminState(StatesGroup):
+    telegram_id = State()
+
+
 def _admin_menu() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="Admin qo'shish", callback_data="admin:add_admin")],
         [InlineKeyboardButton(text="Mahsulot qo'shish", callback_data="admin:add")],
         [InlineKeyboardButton(text="Mahsulotlar ro'yxati", callback_data="admin:products:0")],
         [InlineKeyboardButton(text="Tahrirlash", callback_data="admin:edit:0")],
@@ -251,6 +257,65 @@ async def open_admin_panel(message: Message, database_path: Path) -> None:
         await message.answer("Bu bo'lim faqat admin uchun.")
         return
     await message.answer("Mahsulotlarni boshqarish:", reply_markup=_admin_menu())
+
+
+@router.callback_query(F.data == "admin:add_admin")
+async def begin_add_admin(callback: CallbackQuery, state: FSMContext, database_path: Path) -> None:
+    if not is_admin(database_path, callback.from_user.id):
+        await callback.answer("Bu amal faqat admin uchun.", show_alert=True)
+        return
+    await state.clear()
+    await state.set_state(AddAdminState.telegram_id)
+    await callback.answer()
+    if isinstance(callback.message, Message):
+        await callback.message.answer(
+            "Yangi adminning Telegram ID raqamini yuboring (faqat raqam).",
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(
+                text="Bekor qilish", callback_data="admin:add_admin:cancel"
+            )]]),
+        )
+
+
+@router.message(AddAdminState.telegram_id, F.text == "/cancel")
+async def cancel_add_admin(message: Message, state: FSMContext, database_path: Path) -> None:
+    if message.from_user is None or not is_admin(database_path, message.from_user.id):
+        await message.answer("Bu amal faqat admin uchun.")
+        return
+    await state.clear()
+    await message.answer("Admin qo'shish bekor qilindi.", reply_markup=_admin_menu())
+
+
+@router.callback_query(F.data == "admin:add_admin:cancel")
+async def cancel_add_admin_from_button(
+    callback: CallbackQuery, state: FSMContext, database_path: Path
+) -> None:
+    if not is_admin(database_path, callback.from_user.id):
+        await callback.answer("Bu amal faqat admin uchun.", show_alert=True)
+        return
+    await state.clear()
+    await callback.answer("Bekor qilindi.")
+    if isinstance(callback.message, Message):
+        await _edit_admin_message(callback, "Admin qo'shish bekor qilindi.", _admin_menu())
+
+
+@router.message(AddAdminState.telegram_id)
+async def save_admin_id(message: Message, state: FSMContext, database_path: Path) -> None:
+    if message.from_user is None or not is_admin(database_path, message.from_user.id):
+        await message.answer("Bu amal faqat admin uchun.")
+        return
+    raw_telegram_id = (message.text or "").strip()
+    if not raw_telegram_id.isdecimal():
+        await message.answer("Telegram ID faqat musbat raqamlardan iborat bo'lishi kerak.")
+        return
+    telegram_id = int(raw_telegram_id)
+    if not add_admin(database_path, telegram_id, message.from_user.id):
+        await message.answer("Bu ID admin bo'lib qo'shilgan yoki ID noto'g'ri.")
+        return
+    await state.clear()
+    await message.answer(
+        f"Admin qo'shildi. Telegram ID: {telegram_id}. Yangi admin menyuni olish uchun botga /start yuborsin.",
+        reply_markup=_admin_menu(),
+    )
 
 
 @router.callback_query(F.data.regexp(r"^admin:products:\d+$"))

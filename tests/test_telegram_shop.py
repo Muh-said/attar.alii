@@ -1,4 +1,4 @@
-from bot.order_store import create_product, get_customer_by_telegram, get_products, is_admin, link_customer_phone, list_customer_orders, save_order, set_customer_name, set_product_availability
+from bot.order_store import add_admin, create_product, get_customer_by_telegram, get_products, is_admin, link_customer_phone, list_customer_orders, save_order, set_customer_name, set_product_availability
 import hashlib
 import hmac
 from io import BytesIO
@@ -18,6 +18,7 @@ from zoneinfo import ZoneInfo
 from bot.catalog import PRODUCTS
 from bot.channel_products import parse_channel_product
 from bot.business_features import repeat_last_order, send_broadcast
+from bot.customer_features import _admin_menu
 from bot.business_hours import closed_message
 from bot.greetings import build_greeting_message, greeting_period
 from bot.geocoding import reverse_geocode
@@ -50,6 +51,37 @@ class ExternalIntegrationConfigTests(unittest.TestCase):
     def test_telegram_payment_is_hidden_without_provider_credentials(self):
         with patch.dict(os.environ, {"PAYMENT_PROVIDER_TOKEN": ""}):
             self.assertIsNone(payment_config())
+
+
+class AdminMembershipTests(unittest.TestCase):
+    def test_admin_can_be_added_by_telegram_id_without_creating_a_customer_or_product(self):
+        with TemporaryDirectory() as temp_dir:
+            database_path = Path(temp_dir) / "admin-members.sqlite3"
+
+            self.assertTrue(add_admin(database_path, 812345678, 9001))
+            self.assertFalse(add_admin(database_path, 812345678, 9001))
+            self.assertTrue(is_admin(database_path, 812345678))
+            self.assertIsNone(get_customer_by_telegram(database_path, 812345678))
+            self.assertEqual(len(get_products(database_path, available_only=False)), len(PRODUCTS))
+
+    def test_existing_environment_admin_is_not_duplicated(self):
+        with TemporaryDirectory() as temp_dir, patch.dict(os.environ, {
+            "ADMIN_IDS": "812345678", "ADMIN_CHAT_ID": "",
+        }):
+            self.assertFalse(add_admin(Path(temp_dir) / "admin-members.sqlite3", 812345678, 9001))
+
+    def test_admin_menu_keeps_existing_actions_and_add_admin(self):
+        callback_data = {
+            button.callback_data
+            for row in _admin_menu().inline_keyboard
+            for button in row
+        }
+
+        self.assertEqual(callback_data, {
+            "admin:add_admin", "admin:add", "admin:products:0", "admin:edit:0",
+            "admin:delete:0", "admin:stock:0", "admin:stats", "admin:broadcast",
+            "ops:couriers",
+        })
 
 
 class ChannelProductParsingTests(unittest.TestCase):

@@ -98,6 +98,11 @@ def ensure_schema(connection: sqlite3.Connection) -> None:
             added_by INTEGER NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
             PRIMARY KEY(tenant_id, telegram_id)
         );
+        CREATE TABLE IF NOT EXISTS admin_members (
+            tenant_id TEXT NOT NULL, telegram_id INTEGER NOT NULL,
+            added_by INTEGER NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY(tenant_id, telegram_id)
+        );
         CREATE TABLE IF NOT EXISTS saved_addresses (
             id INTEGER PRIMARY KEY AUTOINCREMENT, tenant_id TEXT NOT NULL,
             user_id INTEGER NOT NULL, lat REAL NOT NULL, lng REAL NOT NULL,
@@ -214,8 +219,30 @@ def _admin_ids() -> set[str]:
 def is_admin(database_path: Path, telegram_id: int) -> bool:
     if str(telegram_id) in _admin_ids():
         return True
+    with closing(sqlite3.connect(database_path)) as connection, connection:
+        ensure_schema(connection)
+        if connection.execute(
+            "SELECT 1 FROM admin_members WHERE tenant_id = ? AND telegram_id = ?",
+            (TENANT_ID, telegram_id),
+        ).fetchone() is not None:
+            return True
     customer = get_customer_by_telegram(database_path, telegram_id)
     return bool(customer and customer["role"] == "admin")
+
+
+def add_admin(database_path: Path, telegram_id: int, added_by: int) -> bool:
+    max_telegram_id = 9_223_372_036_854_775_807
+    if not 0 < telegram_id <= max_telegram_id or not 0 < added_by <= max_telegram_id:
+        return False
+    if str(telegram_id) in _admin_ids():
+        return False
+    with closing(sqlite3.connect(database_path)) as connection, connection:
+        ensure_schema(connection)
+        cursor = connection.execute(
+            "INSERT OR IGNORE INTO admin_members (tenant_id, telegram_id, added_by) VALUES (?, ?, ?)",
+            (TENANT_ID, telegram_id, added_by),
+        )
+        return cursor.rowcount == 1
 
 
 def get_customer_by_telegram(database_path: Path, telegram_id: int) -> dict[str, object] | None:
