@@ -130,7 +130,7 @@ def _parse_price_map(text: str, sizes: list[str] | None = None) -> dict[str, int
         prices[size] = int(normalized_price)
     if not prices or any(price <= 0 for price in prices.values()):
         return None
-    if sizes is not None and set(prices) != set(sizes):
+    if sizes is not None and not set(sizes).issubset(prices):
         return None
     return dict(sorted(prices.items(), key=lambda item: int(item[0])))
 

@@ -17,7 +17,7 @@ from zoneinfo import ZoneInfo
 from bot.catalog import PRODUCTS
 from bot.channel_products import parse_channel_product
 from bot.business_features import repeat_last_order, send_broadcast
-from bot.customer_features import _admin_menu, _product_picker, remove_admin_member
+from bot.customer_features import _admin_menu, _parse_price_map, _product_picker, remove_admin_member
 from bot.business_hours import closed_message
 from bot.greetings import build_greeting_message, greeting_period
 from bot.geocoding import reverse_geocode
@@ -161,6 +161,22 @@ class AdminProductRemovalTests(unittest.TestCase):
 
             self.assertTrue(deactivate_product(database_path, product_id))
             self.assertNotIn(product_id, get_products(database_path, available_only=False))
+
+
+class AdminProductPriceParsingTests(unittest.TestCase):
+    def test_accepts_extra_explicit_sizes_beyond_the_initial_selection(self):
+        prices = _parse_price_map(
+            "10=180000\n20=330000\n30=400000 \n50=900000 \n100=1800000",
+            ["10", "20"],
+        )
+
+        self.assertEqual(prices, {
+            "10": 180000, "20": 330000, "30": 400000,
+            "50": 900000, "100": 1800000,
+        })
+
+    def test_still_requires_a_price_for_each_selected_size(self):
+        self.assertIsNone(_parse_price_map("10=180000", ["10", "20"]))
 
 
 class ChannelProductParsingTests(unittest.TestCase):
