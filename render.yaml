@@ -11,6 +11,8 @@ services:
     envVars:
       - key: BOT_TOKEN
         sync: false
+      - key: PRODUCT_SOURCE_CHANNEL
+        value: Attar_sh_uz
       - key: ADMIN_CHAT_ID
         value: "8770407136,5002825700"
       - key: ADMIN_IDS

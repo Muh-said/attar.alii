@@ -33,6 +33,7 @@ load_dotenv(ROOT / ".env")
 from bot.keyboards import main_menu_keyboard
 from bot.greetings import build_greeting_message
 from bot.catalog import PRODUCTS
+from bot.channel_products import parse_channel_product
 from bot.business_hours import closed_message
 from bot.business_features import router as business_features_router
 from bot.customer_features import router as customer_features_router
@@ -67,6 +68,7 @@ from bot.order_store import (
     set_customer_language,
     set_customer_name,
     update_product,
+    upsert_channel_product,
 )
 from bot.telegram_shop import router as shop_router
 from bot.operations import router as operations_router
@@ -86,6 +88,7 @@ WEBAPP_BASE_URL = os.getenv("WEBAPP_URL", "").strip() or (
     else ""
 )
 ADMIN_CHAT_ID = os.getenv("ADMIN_CHAT_ID", "").strip()
+PRODUCT_SOURCE_CHANNEL = os.getenv("PRODUCT_SOURCE_CHANNEL", "Attar_sh_uz").strip().lstrip("@").casefold()
 PORT = int(os.getenv("PORT", "8080"))
 DATABASE_PATH = Path(os.getenv("DATABASE_PATH", str(ROOT / "attar_orders.sqlite3")))
 
@@ -99,11 +102,80 @@ def version_webapp_url(url: str) -> str:
         for key, value in parse_qsl(parsed_url.query, keep_blank_values=True)
         if key != "ui"
     ]
-    query.append(("ui", "attar-ui-8"))
+    query.append(("ui", "attar-ui-7"))
     return urlunsplit(parsed_url._replace(query=urlencode(query)))
 
 
 WEBAPP_URL = version_webapp_url(WEBAPP_BASE_URL)
+
+
+def import_channel_product_message(message: Message) -> bool:
+    forward_origin = getattr(message, "forward_origin", None)
+    if getattr(forward_origin, "type", None) == "channel":
+        source_chat = forward_origin.chat
+        source_message_id = forward_origin.message_id
+    else:
+        source_chat = message.chat
+        source_message_id = message.message_id
+    chat_username = (source_chat.username or "").casefold()
+    if not PRODUCT_SOURCE_CHANNEL or chat_username != PRODUCT_SOURCE_CHANNEL:
+        return False
+
+    post_text = message.caption or message.text or ""
+    product = parse_channel_product(post_text)
+    if product is None:
+        return False
+
+    photo_sizes = message.photo or []
+    video_thumbnail = getattr(getattr(message, "video", None), "thumbnail", None)
+    photo_file_id = (
+        photo_sizes[-1].file_id if photo_sizes
+        else video_thumbnail.file_id if video_thumbnail
+        else ""
+    )
+    upsert_channel_product(
+        DATABASE_PATH,
+        source_message_id,
+        product.name,
+        product.prices,
+        product.description,
+        photo_file_id,
+        product.gender,
+    )
+    logger.info(
+        "Imported channel product %r from @%s post %s",
+        product.name,
+        chat_username,
+        message.message_id,
+    )
+    return True
+
+
+@router.channel_post()
+async def import_new_channel_product(message: Message) -> None:
+    import_channel_product_message(message)
+
+
+@router.edited_channel_post()
+async def update_channel_product(message: Message) -> None:
+    import_channel_product_message(message)
+
+
+@router.message(
+    lambda message: getattr(
+        getattr(message, "forward_origin", None), "type", None
+    ) == "channel"
+)
+async def import_forwarded_channel_product(message: Message) -> None:
+    customer = message.from_user
+    if customer is None or not is_admin(DATABASE_PATH, customer.id):
+        return
+    if import_channel_product_message(message):
+        await message.answer("Mahsulot katalogga import qilindi.")
+    else:
+        await message.answer(
+            "Import qilinmadi: faqat manba kanaldagi aniq nom va ml narxlari bor postlar qabul qilinadi."
+        )
 
 
 class RegistrationState(StatesGroup):
@@ -799,7 +871,10 @@ async def api_admin_send_view_report(request: web.Request) -> web.Response:
 
 
 async def api_products(request: web.Request) -> web.Response:
-    products = get_products(DATABASE_PATH, available_only=False)
+    is_admin_session = authenticated_admin_id(
+        request.headers.get("X-Telegram-Init-Data", "")
+    ) is not None
+    products = get_products(DATABASE_PATH, available_only=not is_admin_session)
     response_products: list[dict[str, object]] = []
     for product_id, product in products.items():
         photo = str(product.get("photo_file_id", ""))
@@ -819,7 +894,7 @@ async def api_products(request: web.Request) -> web.Response:
         })
     return web.json_response(
         {"products": response_products},
-        headers={"Cache-Control": "no-store"},
+        headers={"Cache-Control": "public, max-age=30"},
     )
 
 

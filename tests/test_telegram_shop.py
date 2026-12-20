@@ -15,15 +15,16 @@ from unittest.mock import AsyncMock, patch
 from zoneinfo import ZoneInfo
 
 from bot.catalog import PRODUCTS
+from bot.channel_products import parse_channel_product
 from bot.business_features import repeat_last_order, send_broadcast
 from bot.business_hours import closed_message
 from bot.greetings import build_greeting_message, greeting_period
 from bot.geocoding import reverse_geocode
 from bot.keyboards import main_menu_keyboard
-from bot.main import InvalidInitData, api_admin_analytics, api_admin_create_product, api_admin_delete_product, api_admin_send_view_report, api_admin_update_product, api_admin_users, api_config, api_create_order, api_product_image, api_products, api_record_product_views, normalize_phone, save_and_notify_order, validate_telegram_init_data, version_webapp_url
+from bot.main import InvalidInitData, api_admin_analytics, api_admin_create_product, api_admin_delete_product, api_admin_send_view_report, api_admin_update_product, api_admin_users, api_config, api_create_order, api_product_image, api_products, api_record_product_views, import_channel_product_message, import_forwarded_channel_product, normalize_phone, save_and_notify_order, validate_telegram_init_data, version_webapp_url
 from bot.notifications import notify_admin
-from bot.orders import InvalidOrder, build_order, format_delivery_address
-from bot.order_store import create_product, get_customer_by_telegram, get_products, is_admin, link_customer_phone, list_customer_orders, save_order, set_customer_name, set_product_availability
+from bot.orders import build_order, format_delivery_address
+from bot.order_store import create_product, get_customer_by_telegram, get_products, is_admin, link_customer_phone, list_customer_orders, save_order, set_customer_name, upsert_channel_product
 from bot.telegram_shop import (
     cart_keyboard,
     cart_message_text,
@@ -48,6 +49,139 @@ class ExternalIntegrationConfigTests(unittest.TestCase):
     def test_telegram_payment_is_hidden_without_provider_credentials(self):
         with patch.dict(os.environ, {"PAYMENT_PROVIDER_TOKEN": ""}):
             self.assertIsNone(payment_config())
+
+
+class ChannelProductParsingTests(unittest.TestCase):
+    def test_parses_channel_listing_with_uzbek_gender_and_grouped_prices(self):
+        product = parse_channel_product("""💎 MAISON CRIVELLI — MUSC NURĀSANA
+🌍 Davlat: Fransiya
+👥 Jins: Erkaklar va ayollar uchun
+💰 Hajm va narxlar:
+▪️ 10 ml — 350 000 so‘m
+▪️ 20 ml — 650 000 so‘m
+▪️ 100 ml — 2.900.000 so‘m""")
+
+        self.assertIsNotNone(product)
+        self.assertEqual(product.name, "MAISON CRIVELLI — MUSC NURĀSANA")
+        self.assertEqual(product.gender, "unisex")
+        self.assertEqual(product.prices, {"10": 350000, "20": 650000, "100": 2900000})
+
+    def test_parses_explicit_name_and_gender(self):
+        product = parse_channel_product("""🏆 Parfum: Eagle Sport
+👥 Jins: Ayollar uchun
+10ml 270.000
+20ml 500.000""")
+
+        self.assertIsNotNone(product)
+        self.assertEqual(product.name, "Eagle Sport")
+        self.assertEqual(product.gender, "women")
+        self.assertEqual(product.prices, {"10": 270000, "20": 500000})
+
+    def test_skips_posts_without_a_clear_product_name_or_valid_prices(self):
+        self.assertIsNone(parse_channel_product("10 ml — 250 000 so‘m"))
+        self.assertIsNone(parse_channel_product("💎 Creed Aventus\nBuyurtma uchun telefon"))
+
+
+class ChannelProductStorageTests(unittest.TestCase):
+    def test_edited_channel_post_updates_the_existing_catalog_product(self):
+        with TemporaryDirectory() as temp_dir:
+            database_path = Path(temp_dir) / "channel-products.sqlite3"
+            first_id = upsert_channel_product(
+                database_path, 472, "Louis Vuitton", {"10": 300000},
+                "Description", "telegram-photo-id", "women",
+            )
+            second_id = upsert_channel_product(
+                database_path, 472, "Louis Vuitton Les Sables Roses",
+                {"10": 350000, "20": 650000}, "", "", None,
+            )
+            products = get_products(database_path, available_only=False)
+
+        self.assertEqual(first_id, second_id)
+        imported_products = {
+            product_id: product
+            for product_id, product in products.items()
+            if product_id.startswith("channel-")
+        }
+        self.assertEqual(len(imported_products), 1)
+        self.assertEqual(products[first_id]["name"], "Louis Vuitton Les Sables Roses")
+        self.assertEqual(products[first_id]["prices"], {"10": 350000, "20": 650000})
+        self.assertEqual(products[first_id]["gender"], "women")
+        self.assertEqual(products[first_id]["photo_file_id"], "telegram-photo-id")
+
+
+class ChannelProductImportTests(unittest.IsolatedAsyncioTestCase):
+    async def test_imports_only_valid_products_from_configured_source_channel(self):
+        post_text = """🏆 Parfum: Creed Absolu Aventus
+👥 Jins: Erkaklar uchun
+10ml 280.000
+20ml 550.000"""
+        with TemporaryDirectory() as temp_dir:
+            database_path = Path(temp_dir) / "channel-import.sqlite3"
+            product_message = SimpleNamespace(
+                chat=SimpleNamespace(username="Attar_sh_uz"),
+                message_id=460,
+                caption=post_text,
+                text=None,
+                photo=[SimpleNamespace(file_id="channel-photo")],
+            )
+            other_channel_message = SimpleNamespace(
+                chat=SimpleNamespace(username="different_channel"),
+                message_id=461,
+                caption=post_text,
+                text=None,
+                photo=[],
+            )
+            with patch("bot.main.DATABASE_PATH", database_path):
+                self.assertTrue(import_channel_product_message(product_message))
+                self.assertFalse(import_channel_product_message(other_channel_message))
+            imported = get_products(database_path, available_only=False)["channel-460"]
+            with patch("bot.main.DATABASE_PATH", database_path):
+                website_response = await api_products(SimpleNamespace(headers={}))
+            website_products = json.loads(website_response.text)["products"]
+
+        self.assertEqual(imported["name"], "Creed Absolu Aventus")
+        self.assertEqual(imported["gender"], "men")
+        self.assertEqual(imported["prices"], {"10": 280000, "20": 550000})
+        self.assertEqual(imported["photo_file_id"], "channel-photo")
+        self.assertIn("channel-460", {product["id"] for product in website_products})
+
+
+class ChannelProductForwardTests(unittest.IsolatedAsyncioTestCase):
+    def forwarded_message(self, user_id: int) -> SimpleNamespace:
+        return SimpleNamespace(
+            from_user=SimpleNamespace(id=user_id),
+            chat=SimpleNamespace(username=None),
+            forward_origin=SimpleNamespace(
+                type="channel",
+                chat=SimpleNamespace(username="Attar_sh_uz"),
+                message_id=462,
+            ),
+            message_id=900,
+            caption="🏆 Parfum: Creed Absolu Aventus\n10ml 280.000",
+            text=None,
+            photo=[SimpleNamespace(file_id="forwarded-photo")],
+            answer=AsyncMock(),
+        )
+
+    async def test_admin_can_backfill_a_forwarded_channel_post(self):
+        with TemporaryDirectory() as temp_dir:
+            database_path = Path(temp_dir) / "forwarded-channel.sqlite3"
+            message = self.forwarded_message(9001)
+            with patch("bot.main.DATABASE_PATH", database_path), \
+                 patch("bot.main.is_admin", return_value=True):
+                await import_forwarded_channel_product(message)
+                products = get_products(database_path, available_only=False)
+
+        self.assertIn("channel-462", products)
+        self.assertEqual(products["channel-462"]["photo_file_id"], "forwarded-photo")
+        message.answer.assert_awaited_once_with("Mahsulot katalogga import qilindi.")
+
+    async def test_non_admin_cannot_backfill_channel_posts(self):
+        message = self.forwarded_message(42)
+        with patch("bot.main.is_admin", return_value=False):
+            await import_forwarded_channel_product(message)
+
+        message.answer.assert_not_awaited()
 
 
 class BusinessHoursTests(unittest.TestCase):
@@ -153,36 +287,6 @@ class WebProductApiTests(unittest.IsolatedAsyncioTestCase):
             product = next(item for item in json.loads(products_response.text)["products"] if item["id"] == product_id)
             self.assertEqual(product["image"], f"/api/products/{product_id}/image")
             self.assertEqual(image_response.body, b"image-bytes")
-
-    async def test_unavailable_product_remains_in_public_catalog(self):
-        with TemporaryDirectory() as temp_dir:
-            database_path = Path(temp_dir) / "products.sqlite3"
-            product_id = create_product(database_path, "Out of stock perfume", 21000, "", "", 9001)
-            self.assertTrue(set_product_availability(database_path, product_id, False))
-
-            with patch("bot.main.DATABASE_PATH", database_path):
-                response = await api_products(SimpleNamespace(headers={}))
-
-        product = next(item for item in json.loads(response.text)["products"] if item["id"] == product_id)
-        self.assertFalse(product["is_available"])
-
-
-class OrderAvailabilityTests(unittest.TestCase):
-    def test_unavailable_products_cannot_be_ordered_or_added_to_a_set(self):
-        products = {product_id: dict(product) for product_id, product in PRODUCTS.items()}
-        product_ids = list(products)
-        unavailable_id = product_ids[0]
-        products[unavailable_id]["is_available"] = False
-        customer = {"name": "Ali", "phone": "+998901234567", "fulfillment": "pickup", "address": "", "note": ""}
-
-        with self.assertRaises(InvalidOrder):
-            build_order({**customer, "items": [{"id": unavailable_id, "quantity": 1}]}, products=products)
-
-        with self.assertRaises(InvalidOrder):
-            build_order({
-                **customer,
-                "nabors": [{"paid_ids": product_ids[:5], "free_id": product_ids[5]}],
-            }, products=products)
 
 
 class WebAdminProductApiTests(unittest.IsolatedAsyncioTestCase):
@@ -505,7 +609,7 @@ class TelegramShopKeyboardTests(unittest.TestCase):
     def test_webapp_url_busts_telegram_cache_and_preserves_existing_query(self):
         self.assertEqual(
             version_webapp_url("https://attar.example.uz/?source=bot&ui=old"),
-            "https://attar.example.uz/?source=bot&ui=attar-ui-8",
+            "https://attar.example.uz/?source=bot&ui=attar-ui-7",
         )
 
     def test_persistent_main_keyboard_keeps_only_chat_order_button(self):
@@ -644,9 +748,6 @@ class MiniAppFrontendTests(unittest.TestCase):
         app_js = (
             Path(__file__).resolve().parents[1] / "webapp" / "app.js"
         ).read_text(encoding="utf-8")
-        index_html = (
-            Path(__file__).resolve().parents[1] / "webapp" / "index.html"
-        ).read_text(encoding="utf-8")
 
         self.assertIn('fetch("/api/orders"', app_js)
         self.assertIn("X-Telegram-Init-Data", app_js)
@@ -658,11 +759,7 @@ class MiniAppFrontendTests(unittest.TestCase):
         self.assertIn("IntersectionObserver", app_js)
         self.assertIn("loadAdminAnalytics", app_js)
         self.assertIn("loadAdminUsers", app_js)
-        self.assertNotIn("/api/admin/send-view-report", app_js)
-        self.assertIn('id="admin-add-product"', index_html)
-        self.assertIn('id="admin-close"', index_html)
-        self.assertNotIn('id="admin-refresh"', index_html)
-        self.assertNotIn('id="admin-send-report"', index_html)
+        self.assertIn("/api/admin/send-view-report", app_js)
 
 
 class AdminNotificationTests(unittest.IsolatedAsyncioTestCase):

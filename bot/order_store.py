@@ -566,6 +566,56 @@ def create_product(
     return product_id
 
 
+def upsert_channel_product(
+    database_path: Path,
+    source_message_id: int,
+    name: str,
+    prices: dict[str, int],
+    description: str,
+    photo_file_id: str,
+    gender: str | None,
+) -> str:
+    if source_message_id <= 0 or not name.strip() or not prices:
+        raise ValueError("A source message, product name, and at least one price are required.")
+    if any(
+        size not in {"10", "20", "30", "50", "100"}
+        or isinstance(price, bool) or not isinstance(price, int) or price <= 0
+        for size, price in prices.items()
+    ):
+        raise ValueError("Channel product prices are invalid.")
+
+    product_id = f"channel-{source_message_id}"
+    base_price = prices.get("10") or next(iter(prices.values()))
+    with closing(sqlite3.connect(database_path)) as connection, connection:
+        ensure_schema(connection)
+        connection.execute(
+            """INSERT INTO products (
+                   tenant_id, product_id, name, price, prices_json, gender,
+                   description, photo_file_id, is_active, is_available
+               ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 1)
+               ON CONFLICT(tenant_id, product_id) DO UPDATE SET
+                   name = excluded.name,
+                   price = excluded.price,
+                   prices_json = excluded.prices_json,
+                   gender = CASE WHEN excluded.gender != '' THEN excluded.gender ELSE products.gender END,
+                   description = CASE WHEN excluded.description != '' THEN excluded.description ELSE products.description END,
+                   photo_file_id = CASE WHEN excluded.photo_file_id != '' THEN excluded.photo_file_id ELSE products.photo_file_id END,
+                   updated_at = CURRENT_TIMESTAMP""",
+            (
+                TENANT_ID,
+                product_id,
+                name.strip(),
+                base_price,
+                json.dumps(prices),
+                gender or "",
+                description[:1000],
+                photo_file_id,
+            ),
+        )
+    invalidate_product_cache(database_path)
+    return product_id
+
+
 def update_product(database_path: Path, product_id: str, field: str, value: str | int) -> bool:
     if field not in {"name", "price", "prices", "gender", "description", "photo_file_id"}:
         return False
