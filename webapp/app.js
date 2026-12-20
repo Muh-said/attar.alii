@@ -17,6 +17,8 @@ function initialLocale() {
 let currentLocale = initialLocale();
 let activeGender = "all";
 let searchTerm = "";
+let activeProductDetailId = null;
+let productDetailReturnFocus = null;
 const selectedSizes = {};
 const currentLocaleInfo = () => localeOptions.get(currentLocale) || localeOptions.get("uz");
 const currentStrings = () => localeConfig.strings[currentLocale] || localeConfig.strings.uz;
@@ -53,6 +55,15 @@ const grid = document.querySelector("#product-grid");
 const heroArt = document.querySelector("#hero-art");
 const cartBar = document.querySelector("#cart-bar");
 const overlay = document.querySelector("#overlay");
+const productDetailOverlay = document.querySelector("#product-detail-overlay");
+const productDetailTitle = document.querySelector("#product-detail-title");
+const productDetailImage = document.querySelector("#product-detail-image");
+const productDetailDescription = document.querySelector("#product-detail-description");
+const productDetailStock = document.querySelector("#product-detail-stock");
+const productDetailSizes = document.querySelector("#product-detail-sizes");
+const productDetailSizeLabel = document.querySelector("#product-detail-size-label");
+const productDetailPrice = document.querySelector("#product-detail-price");
+const productDetailAdd = document.querySelector("#product-detail-add");
 const naborOverlay = document.querySelector("#nabor-overlay");
 const naborSlots = document.querySelector("#nabor-slots");
 const naborGrid = document.querySelector("#nabor-grid");
@@ -202,6 +213,7 @@ function applyLocale() {
   });
   renderProducts();
   renderCart();
+  if (!productDetailOverlay.hidden) renderProductDetail(activeProductDetailId);
   if (!naborOverlay.hidden) renderNaborModal();
   applyColorScheme();
 }
@@ -225,7 +237,12 @@ document.addEventListener("click", (event) => {
   if (!event.target.closest(".language-picker")) setLanguageMenu(false);
 });
 document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && !languageMenu.hidden) {
+  if (event.key !== "Escape") return;
+  if (!productDetailOverlay.hidden) {
+    closeProductDetail();
+    return;
+  }
+  if (!languageMenu.hidden) {
     setLanguageMenu(false);
     languageTrigger.focus();
   }
@@ -324,7 +341,7 @@ function observeVisibleProductCards() {
 function setHeroImagePool(products) {
   const currentProductId = heroArt.dataset.productId;
   heroImagePool = products
-    .filter((product) => product && typeof product.id === "string" && typeof product.name === "string"
+    .filter((product) => product && product.is_available !== false && typeof product.id === "string" && typeof product.name === "string"
       && typeof product.image === "string" && product.image)
     .map(({ id, name, image }) => ({ id, name, image }));
   heroImageIndex = heroImagePool.findIndex((product) => product.id === currentProductId);
@@ -372,7 +389,6 @@ async function loadProductCatalog() {
       const products = result.products.filter((product) =>
         product && /^[a-zA-Z0-9_-]{1,64}$/.test(product.id)
         && typeof product.name === "string" && product.prices && typeof product.prices === "object"
-        && product.is_available !== false
         && Object.entries(product.prices).some(([size, price]) => ["10", "20", "30", "50", "100"].includes(size) && Number.isSafeInteger(price) && price > 0),
       ).map((product) => ({
         ...product,
@@ -390,14 +406,16 @@ async function loadProductCatalog() {
     const id = key.slice(0, separator);
     const size = key.slice(separator + 1);
     const product = PRODUCTS.find((item) => item.id === id);
-    if (separator < 0 || !availableIds.has(id) || !product?.prices?.[size]) { delete cart[key]; cartChanged = true; }
+    if (separator < 0 || !availableIds.has(id) || product?.is_available === false || !product?.prices?.[size]) { delete cart[key]; cartChanged = true; }
   });
   if (cartChanged) saveCart();
   let naborsChanged = false;
   for (let index = nabors.length - 1; index >= 0; index -= 1) {
     const nabor = nabors[index];
-    const valid = nabor.paidIds.every((id) => PRODUCTS.find((item) => item.id === id)?.prices?.["10"])
-      && PRODUCTS.find((item) => item.id === nabor.freeId)?.prices?.["10"];
+    const valid = [...nabor.paidIds, nabor.freeId].every((id) => {
+      const product = PRODUCTS.find((item) => item.id === id);
+      return product?.is_available !== false && product?.prices?.["10"];
+    });
     if (!valid) { nabors.splice(index, 1); naborsChanged = true; }
   }
   if (naborsChanged) saveNabors();
@@ -476,17 +494,19 @@ function renderProducts() {
     && product.name.toLocaleLowerCase().includes(searchTerm.toLocaleLowerCase()),
   );
   grid.innerHTML = visibleProducts.map((product, index) => {
+    const isAvailable = product.is_available !== false;
     const sizes = Object.keys(product.prices).sort((left, right) => Number(left) - Number(right));
     const selectedSize = sizes.includes(String(selectedSizes[product.id])) ? String(selectedSizes[product.id]) : sizes[0];
     selectedSizes[product.id] = selectedSize;
     const genderBadge = product.gender ? `<span class="product-category">${escapeHtml(t(product.gender))}</span>` : "";
+    const stockBadge = isAvailable ? "" : `<span class="product-stock-badge">${escapeHtml(t("outOfStock"))}</span>`;
     return `
-    <article class="product-card" data-product-view="${escapeHtml(product.id)}" style="animation-delay:${index * 45}ms">
-      <div class="product-photo"><img src="${escapeHtml(product.image)}" alt="${escapeHtml(productText(product, "name"))}" loading="lazy" decoding="async">${genderBadge}</div>
-      <div class="product-info"><h3 class="product-title">${escapeHtml(productText(product, "name"))}</h3>
-      <div class="size-options" role="group" aria-label="${escapeHtml(t("chooseSize"))}">${sizes.map((size) => `<button class="size-option${size === selectedSize ? " active" : ""}" type="button" data-size="${escapeHtml(product.id)}" data-value="${size}" aria-pressed="${size === selectedSize}">${size} ml</button>`).join("")}</div>
+    <article class="product-card${isAvailable ? "" : " unavailable"}" data-product-id="${escapeHtml(product.id)}" data-product-view="${escapeHtml(product.id)}" style="animation-delay:${index * 45}ms">
+      <div class="product-photo"><button class="product-image-open" type="button" data-open-product="${escapeHtml(product.id)}" aria-label="${escapeHtml(productText(product, "name"))}"><img src="${escapeHtml(product.image)}" alt="${escapeHtml(productText(product, "name"))}" loading="lazy" decoding="async"></button>${genderBadge}${stockBadge}</div>
+      <div class="product-info"><h3 class="product-title"><button class="product-title-open" type="button" data-open-product="${escapeHtml(product.id)}">${escapeHtml(productText(product, "name"))}</button></h3>
+      <div class="size-options" role="group" aria-label="${escapeHtml(t("chooseSize"))}">${sizes.map((size) => `<button class="size-option${size === selectedSize ? " active" : ""}" type="button" data-size="${escapeHtml(product.id)}" data-value="${size}" aria-pressed="${size === selectedSize}"${isAvailable ? "" : " disabled"}>${size} ml</button>`).join("")}</div>
       <div class="product-price-row"><span>${selectedSize} ml</span><strong class="product-price">${money(product.prices[selectedSize])}</strong></div>
-      <button class="product-action" type="button" data-add="${escapeHtml(product.id)}" data-size="${selectedSize}" aria-pressed="false">${iconSvg("plus")}<span class="action-label"></span></button></div>
+      <button class="product-action" type="button" data-add="${escapeHtml(product.id)}" data-size="${selectedSize}" aria-pressed="false"${isAvailable ? "" : " disabled"}>${iconSvg("plus")}<span class="action-label"></span></button></div>
     </article>`;
   }).join("");
   initIcons(grid);
@@ -494,6 +514,57 @@ function renderProducts() {
   observeVisibleProductCards();
   if (!visibleProducts.length) grid.innerHTML = `<p class="empty-results">${escapeHtml(t("noResults"))}</p>`;
   document.querySelector(".menu-count").textContent = t("productsCount", { count: visibleProducts.length });
+}
+
+function renderProductDetail(productId) {
+  const product = PRODUCTS.find((item) => item.id === productId);
+  if (!product) return;
+  const sizes = Object.keys(product.prices).sort((left, right) => Number(left) - Number(right));
+  const selectedSize = sizes.includes(String(selectedSizes[product.id])) ? String(selectedSizes[product.id]) : sizes[0];
+  selectedSizes[product.id] = selectedSize;
+  productDetailTitle.textContent = product.name;
+  productDetailImage.src = product.image || "";
+  productDetailImage.alt = product.name;
+  productDetailDescription.textContent = product.description || "";
+  productDetailDescription.hidden = !product.description;
+  const isAvailable = product.is_available !== false;
+  productDetailStock.textContent = t("outOfStock");
+  productDetailStock.hidden = isAvailable;
+  productDetailSizes.innerHTML = sizes.map((size) => {
+    const selected = size === selectedSize;
+    return `<button class="size-option product-detail-size${selected ? " active" : ""}" type="button" data-detail-size="${size}" aria-pressed="${selected}"${isAvailable ? "" : " disabled"}>${size} ml</button>`;
+  }).join("");
+  productDetailSizeLabel.textContent = `${selectedSize} ml`;
+  productDetailPrice.textContent = money(product.prices[selectedSize]);
+  productDetailAdd.dataset.add = product.id;
+  productDetailAdd.dataset.size = selectedSize;
+  productDetailAdd.disabled = !isAvailable;
+  const quantity = cart[`${product.id}:${selectedSize}`] || 0;
+  productDetailAdd.querySelector(".action-label").textContent = quantity
+    ? t("inCart", { count: quantity })
+    : t("addToCart");
+  productDetailAdd.classList.toggle("in-cart", quantity > 0);
+}
+
+function openProductDetail(productId) {
+  if (!PRODUCTS.some((product) => product.id === productId)) return;
+  productDetailReturnFocus = document.activeElement;
+  activeProductDetailId = productId;
+  renderProductDetail(productId);
+  productDetailOverlay.hidden = false;
+  document.body.style.overflow = "hidden";
+  document.querySelector("#close-product-detail").focus();
+}
+
+function closeProductDetail() {
+  if (productDetailOverlay.hidden) return;
+  productDetailOverlay.hidden = true;
+  activeProductDetailId = null;
+  if (overlay.hidden && naborOverlay.hidden && adminProductOverlay.hidden) {
+    document.body.style.overflow = "";
+  }
+  if (productDetailReturnFocus?.isConnected) productDetailReturnFocus.focus();
+  productDetailReturnFocus = null;
 }
 
 function renderCart() {
@@ -558,14 +629,19 @@ function renderSheetLines() {
 function renderControl(id, size, animate = true) {
   const button = grid.querySelector(`[data-add="${id}"]`);
   if (!button) return;
+  const product = PRODUCTS.find((item) => item.id === id);
+  const unavailable = product?.is_available === false;
   const quantity = cart[`${id}:${size}`] || 0;
+  button.disabled = unavailable;
   button.classList.toggle("in-cart", quantity > 0);
-  button.setAttribute("aria-pressed", String(quantity > 0));
-  button.querySelector(".action-label").textContent = quantity ? t("inCart", { count: quantity }) : t("addToCart");
-  setIcon(button.querySelector("svg.ico"), quantity ? "check" : "plus", animate);
+  button.setAttribute("aria-pressed", String(!unavailable && quantity > 0));
+  button.querySelector(".action-label").textContent = unavailable ? t("outOfStock") : quantity ? t("inCart", { count: quantity }) : t("addToCart");
+  setIcon(button.querySelector("svg.ico"), !unavailable && quantity ? "check" : "plus", animate);
+  if (activeProductDetailId === id && !productDetailOverlay.hidden) renderProductDetail(id);
 }
 
 function setQuantity(id, size, quantity) {
+  if (PRODUCTS.find((product) => product.id === id)?.is_available === false) return;
   const next = Math.max(0, Math.min(20, quantity));
   const variant = `${id}:${size}`;
   if (next === (cart[variant] || 0)) return;
@@ -585,6 +661,22 @@ function showToast(message) {
 }
 
 document.addEventListener("click", (event) => {
+  const detailTrigger = event.target.closest("[data-open-product]");
+  if (detailTrigger) {
+    openProductDetail(detailTrigger.dataset.openProduct);
+    return;
+  }
+  const detailSizeButton = event.target.closest("[data-detail-size]");
+  if (detailSizeButton && activeProductDetailId) {
+    selectedSizes[activeProductDetailId] = detailSizeButton.dataset.detailSize;
+    renderProductDetail(activeProductDetailId);
+    return;
+  }
+  const productCard = event.target.closest(".product-card");
+  if (productCard && !event.target.closest("button, a, input")) {
+    openProductDetail(productCard.dataset.productId);
+    return;
+  }
   const sizeButton = event.target.closest(".size-option");
   if (sizeButton) {
     const { size: id, value } = sizeButton.dataset;
@@ -659,7 +751,11 @@ document.querySelector("#product-query").addEventListener("keydown", (event) => 
 });
 
 function renderNaborModal() {
-  const tenMlProducts = PRODUCTS.filter((product) => Number(product?.prices?.["10"]) > 0);
+  const tenMlProducts = PRODUCTS.filter((product) => product.is_available !== false && Number(product?.prices?.["10"]) > 0);
+  naborDraft.paidIds = naborDraft.paidIds.filter((id) => tenMlProducts.some((product) => product.id === id));
+  if (naborDraft.freeId && !tenMlProducts.some((product) => product.id === naborDraft.freeId)) {
+    naborDraft.freeId = null;
+  }
   if (naborDraft.paidIds.length < 5) {
     naborStatus.textContent = t("naborStepPaid", { count: naborDraft.paidIds.length });
   } else if (!naborDraft.freeId) {
@@ -768,6 +864,14 @@ naborOverlay.addEventListener("click", (event) => {
 });
 naborAddBtn.addEventListener("click", () => {
   if (naborDraft.paidIds.length !== 5 || !naborDraft.freeId) return;
+  const selectedProductIds = [...naborDraft.paidIds, naborDraft.freeId];
+  if (selectedProductIds.some((id) => !PRODUCTS.find((product) => product.id === id && product.is_available !== false)?.prices?.["10"])) {
+    naborDraft.paidIds = naborDraft.paidIds.filter((id) => PRODUCTS.find((product) => product.id === id && product.is_available !== false)?.prices?.["10"]);
+    naborDraft.freeId = null;
+    renderNaborModal();
+    showToast(t("outOfStock"));
+    return;
+  }
   nabors.push({ paidIds: [...naborDraft.paidIds], freeId: naborDraft.freeId });
   saveNabors();
   naborDraft.paidIds = [];
@@ -800,6 +904,10 @@ function closeCheckout() {
 }
 
 cartBar.addEventListener("click", openCheckout);
+document.querySelector("#close-product-detail").addEventListener("click", closeProductDetail);
+productDetailOverlay.addEventListener("click", (event) => {
+  if (event.target === productDetailOverlay) closeProductDetail();
+});
 document.querySelector("#close-checkout").addEventListener("click", closeCheckout);
 overlay.addEventListener("click", (event) => { if (event.target === overlay) closeCheckout(); });
 
@@ -810,6 +918,14 @@ document.querySelectorAll('input[name="fulfillment"]').forEach((input) => {
     document.querySelector("#customer-address").required = delivery;
     document.querySelector("#house-number").required = delivery;
     document.querySelectorAll(".fulfillment-option").forEach((label) => label.classList.toggle("selected", label.contains(input) && input.checked));
+    if (delivery) {
+      requestDeliveryLocation();
+    } else {
+      document.querySelector("#location-lat").value = "";
+      document.querySelector("#location-lng").value = "";
+      document.querySelector("#location-map").hidden = true;
+      document.querySelector("#location-status").textContent = t("sendLocation");
+    }
   });
 });
 
@@ -835,7 +951,7 @@ function validateCheckout() {
   return valid;
 }
 
-document.querySelector("#request-location").addEventListener("click", () => {
+function requestDeliveryLocation() {
   const status = document.querySelector("#location-status");
   const mapLink = document.querySelector("#location-map");
   document.querySelector("#location-lat").value = "";
@@ -848,16 +964,19 @@ document.querySelector("#request-location").addEventListener("click", () => {
   status.textContent = t("locationFinding");
   navigator.geolocation.getCurrentPosition(
     ({ coords }) => {
+      if (form.fulfillment.value !== "delivery") return;
       document.querySelector("#location-lat").value = String(coords.latitude);
       document.querySelector("#location-lng").value = String(coords.longitude);
       mapLink.href = `https://www.google.com/maps/search/?api=1&query=${coords.latitude},${coords.longitude}`;
       mapLink.hidden = false;
       status.textContent = t("locationSaved");
     },
-    () => { status.textContent = t("locationFailed"); },
+    () => {
+      if (form.fulfillment.value === "delivery") status.textContent = t("locationFailed");
+    },
     { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 },
   );
-});
+}
 
 async function loadPaymentConfig() {
   try {

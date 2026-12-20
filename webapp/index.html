@@ -8,10 +8,10 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/assets/styles.css?v=attar-ui-7">
+    <link rel="stylesheet" href="/assets/styles.css?v=attar-ui-8">
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
-    <script src="/assets/locales.js?v=attar-ui-7"></script>
-    <script src="/assets/app.js?v=attar-ui-7" defer></script>
+    <script src="/assets/locales.js?v=attar-ui-8"></script>
+    <script src="/assets/app.js?v=attar-ui-8" defer></script>
   </head>
   <body>
     <main class="page-shell">
@@ -90,6 +90,33 @@
         </nav>
         <div class="product-grid" id="product-grid" aria-live="polite"></div>
       </section>
+
+      <div class="overlay product-detail-overlay" id="product-detail-overlay" hidden>
+        <section class="checkout-sheet product-detail-sheet" role="dialog" aria-modal="true" aria-labelledby="product-detail-title">
+          <div class="sheet-grip" aria-hidden="true"></div>
+          <header class="sheet-header">
+            <h2 id="product-detail-title"></h2>
+            <button class="close-button" id="close-product-detail" type="button" aria-label="Yopish" data-i18n-aria="close">
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+            </button>
+          </header>
+          <div class="product-detail-content">
+            <img class="product-detail-image" id="product-detail-image" alt="">
+            <div class="product-detail-info">
+              <p class="product-detail-stock" id="product-detail-stock" role="status" hidden></p>
+              <p class="product-detail-description" id="product-detail-description" hidden></p>
+              <fieldset class="product-detail-sizes">
+                <legend class="field-label" data-i18n="chooseSize">Hajmni tanlang</legend>
+                <div class="size-options" id="product-detail-sizes" role="group"></div>
+              </fieldset>
+              <div class="product-detail-price-row"><span id="product-detail-size-label"></span><strong class="product-price" id="product-detail-price"></strong></div>
+              <button class="submit-order product-detail-add" id="product-detail-add" type="button">
+                <span class="action-label"></span>
+              </button>
+            </div>
+          </div>
+        </section>
+      </div>
 
       <section class="admin-panel" id="admin-panel" aria-labelledby="admin-panel-title" hidden>
         <header class="admin-panel-header">
@@ -203,7 +230,7 @@
             <label class="payment-option selected"><input type="radio" name="payment_method" value="on_receipt" checked><span data-i18n="payOnReceipt">Qabul qilganda</span><small data-i18n="cashOrTerminal">Naqd yoki terminal</small></label>
             <label class="payment-option unavailable" id="telegram-choice" aria-disabled="true"><input type="radio" name="payment_method" value="telegram" disabled><span data-i18n="telegramPayment">Telegram to‘lovi</span><small data-i18n="viaProvider">Provider orqali</small></label>
           </div></fieldset>
-          <div id="address-wrap" hidden><label class="field-label" for="customer-address" data-i18n="deliveryAddress">Yetkazib berish manzili</label><button class="location-button" id="request-location" type="button" data-i18n="locate">📍 Joylashuvni aniqlash</button><p class="form-hint" id="location-status" aria-live="polite" data-i18n="sendLocation">Buyurtma yetkazish nuqtasini yuboring.</p><a class="location-map" id="location-map" href="#" target="_blank" rel="noopener noreferrer" data-i18n="openLocation" hidden></a><input id="location-lat" name="lat" type="hidden"><input id="location-lng" name="lng" type="hidden"><label class="field-label" for="customer-address" data-i18n="streetAddress">Ko‘cha, mahalla va mo‘ljal</label><textarea id="customer-address" name="address" rows="2" maxlength="215" placeholder="Ko‘cha, mahalla va mo‘ljal" data-i18n-placeholder="addressPlaceholder" required></textarea><label class="field-label" for="house-number" data-i18n="houseNumber">Uy/xonadon raqami</label><input id="house-number" name="house_number" type="text" autocomplete="address-line2" maxlength="30" placeholder="17/7" data-i18n-placeholder="houseNumberPlaceholder" required></div>
+          <div id="address-wrap" hidden><label class="field-label" for="customer-address" data-i18n="deliveryAddress">Yetkazib berish manzili</label><p class="form-hint" id="location-status" aria-live="polite" data-i18n="sendLocation">Buyurtma yetkazish nuqtasini yuboring.</p><a class="location-map" id="location-map" href="#" target="_blank" rel="noopener noreferrer" data-i18n="openLocation" hidden></a><input id="location-lat" name="lat" type="hidden"><input id="location-lng" name="lng" type="hidden"><label class="field-label" for="customer-address" data-i18n="streetAddress">Ko‘cha, mahalla va mo‘ljal</label><textarea id="customer-address" name="address" rows="2" maxlength="215" placeholder="Ko‘cha, mahalla va mo‘ljal" data-i18n-placeholder="addressPlaceholder" required></textarea><label class="field-label" for="house-number" data-i18n="houseNumber">Uy/xonadon raqami</label><input id="house-number" name="house_number" type="text" autocomplete="address-line2" maxlength="30" placeholder="17/7" data-i18n-placeholder="houseNumberPlaceholder" required></div>
           <label class="field-label" for="order-note"><span data-i18n="note">Izoh</span> <span class="optional" data-i18n="optional">ixtiyoriy</span></label>
           <textarea id="order-note" name="note" rows="2" maxlength="300" placeholder="Masalan: sovg‘a qadoqda bo‘lsin" data-i18n-placeholder="notePlaceholder"></textarea>
           <button class="submit-order" type="submit"><span data-i18n="placeOrder">Buyurtma berish</span><span id="submit-total">0 so‘m</span></button>

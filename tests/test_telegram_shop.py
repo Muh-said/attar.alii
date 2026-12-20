@@ -1,3 +1,4 @@
+from bot.order_store import create_product, get_customer_by_telegram, get_products, is_admin, link_customer_phone, list_customer_orders, save_order, set_customer_name, set_product_availability
 import hashlib
 import hmac
 from io import BytesIO
@@ -287,6 +288,18 @@ class WebProductApiTests(unittest.IsolatedAsyncioTestCase):
             product = next(item for item in json.loads(products_response.text)["products"] if item["id"] == product_id)
             self.assertEqual(product["image"], f"/api/products/{product_id}/image")
             self.assertEqual(image_response.body, b"image-bytes")
+
+    async def test_unavailable_product_remains_in_public_catalog(self):
+        with TemporaryDirectory() as temp_dir:
+            database_path = Path(temp_dir) / "unavailable-products.sqlite3"
+            product_id = create_product(database_path, "Out of stock perfume", 21000, "", "", 9001)
+            self.assertTrue(set_product_availability(database_path, product_id, False))
+
+            with patch("bot.main.DATABASE_PATH", database_path):
+                response = await api_products(SimpleNamespace(headers={}))
+
+        product = next(item for item in json.loads(response.text)["products"] if item["id"] == product_id)
+        self.assertFalse(product["is_available"])
 
 
 class WebAdminProductApiTests(unittest.IsolatedAsyncioTestCase):
@@ -609,7 +622,7 @@ class TelegramShopKeyboardTests(unittest.TestCase):
     def test_webapp_url_busts_telegram_cache_and_preserves_existing_query(self):
         self.assertEqual(
             version_webapp_url("https://attar.example.uz/?source=bot&ui=old"),
-            "https://attar.example.uz/?source=bot&ui=attar-ui-7",
+            "https://attar.example.uz/?source=bot&ui=attar-ui-8",
         )
 
     def test_persistent_main_keyboard_keeps_only_chat_order_button(self):
@@ -742,6 +755,34 @@ class TelegramInitDataTests(unittest.TestCase):
 
 
 class MiniAppFrontendTests(unittest.TestCase):
+    def test_delivery_selection_requests_location_without_separate_button(self):
+        from pathlib import Path
+
+        webapp = Path(__file__).resolve().parents[1] / "webapp"
+        app_js = (webapp / "app.js").read_text(encoding="utf-8")
+        index_html = (webapp / "index.html").read_text(encoding="utf-8")
+
+        self.assertIn("if (delivery) {", app_js)
+        self.assertIn("requestDeliveryLocation();", app_js)
+        self.assertIn("function requestDeliveryLocation()", app_js)
+        self.assertNotIn("request-location", app_js)
+        self.assertNotIn('id="request-location"', index_html)
+
+    def test_product_detail_and_out_of_stock_controls_are_present(self):
+        from pathlib import Path
+
+        webapp = Path(__file__).resolve().parents[1] / "webapp"
+        app_js = (webapp / "app.js").read_text(encoding="utf-8")
+        index_html = (webapp / "index.html").read_text(encoding="utf-8")
+        styles_css = (webapp / "styles.css").read_text(encoding="utf-8")
+
+        self.assertIn('id="product-detail-overlay"', index_html)
+        self.assertIn("data-open-product", app_js)
+        self.assertIn('product.is_available !== false', app_js)
+        self.assertIn("productDetailAdd.disabled = !isAvailable", app_js)
+        self.assertIn('data-detail-size="${size}"', app_js)
+        self.assertIn(".product-card.unavailable .product-photo img", styles_css)
+
     def test_submit_uses_api_not_send_data(self):
         from pathlib import Path
 
