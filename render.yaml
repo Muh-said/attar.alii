@@ -14,9 +14,9 @@ services:
       - key: PRODUCT_SOURCE_CHANNEL
         value: Attar_sh_uz
       - key: ADMIN_CHAT_ID
-        value: "8770407136,5002825700"
+        value: "8770407136,7770332791"
       - key: ADMIN_IDS
-        value: "8770407136,5002825700"
+        value: "8770407136,7770332791"
       - key: TENANT_ID
         value: default
       - key: GOOGLE_GEOCODING_API_KEY

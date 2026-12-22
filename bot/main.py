@@ -82,10 +82,11 @@ logger = logging.getLogger("attar_bot")
 router = Router()
 
 BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
-WEBAPP_BASE_URL = os.getenv("WEBAPP_URL", "").strip() or (
-    f"https://{os.getenv('RENDER_EXTERNAL_HOSTNAME', '').strip()}"
-    if os.getenv("RENDER_EXTERNAL_HOSTNAME", "").strip()
-    else ""
+RENDER_EXTERNAL_HOSTNAME = os.getenv("RENDER_EXTERNAL_HOSTNAME", "").strip()
+WEBAPP_BASE_URL = (
+    f"https://{RENDER_EXTERNAL_HOSTNAME}"
+    if RENDER_EXTERNAL_HOSTNAME
+    else os.getenv("WEBAPP_URL", "").strip()
 )
 ADMIN_CHAT_ID = os.getenv("ADMIN_CHAT_ID", "").strip()
 PRODUCT_SOURCE_CHANNEL = os.getenv("PRODUCT_SOURCE_CHANNEL", "Attar_sh_uz").strip().lstrip("@").casefold()
