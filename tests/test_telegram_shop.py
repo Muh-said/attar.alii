@@ -23,6 +23,7 @@ from bot.greetings import build_greeting_message, greeting_period
 from bot.geocoding import reverse_geocode
 from bot.keyboards import main_menu_keyboard
 from bot.main import InvalidInitData, api_admin_analytics, api_admin_create_product, api_admin_delete_product, api_admin_send_view_report, api_admin_update_product, api_admin_users, api_config, api_create_order, api_product_image, api_products, api_record_product_views, import_channel_product_message, import_forwarded_channel_product, normalize_phone, save_and_notify_order, show_menu, validate_telegram_init_data, version_webapp_url
+from bot.main import RegistrationState
 from bot.notifications import notify_admin
 from bot.orders import build_order, format_delivery_address
 from bot.order_store import add_admin, create_product, deactivate_product, get_customer_by_telegram, get_products, is_admin, link_customer_phone, list_customer_orders, list_removable_admins, remove_admin, save_order, set_customer_name, set_product_availability, upsert_channel_product
@@ -94,7 +95,7 @@ class AdminMembershipTests(unittest.TestCase):
 
 
 class AdminMenuOnboardingTests(unittest.IsolatedAsyncioTestCase):
-    async def test_new_admin_receives_admin_menu_without_customer_registration(self):
+    async def test_new_admin_is_asked_to_share_phone_before_admin_menu(self):
         with TemporaryDirectory() as temp_dir:
             database_path = Path(temp_dir) / "admin-menu.sqlite3"
             telegram_id = 812345678
@@ -108,11 +109,46 @@ class AdminMenuOnboardingTests(unittest.IsolatedAsyncioTestCase):
             with patch("bot.main.WEBAPP_URL", ""):
                 await show_menu(message, state, database_path)
 
-        state.clear.assert_awaited_once()
-        state.set_state.assert_not_awaited()
+        state.clear.assert_not_awaited()
+        state.set_state.assert_awaited_once_with(RegistrationState.contact)
         reply_markup = message.answer.await_args.kwargs["reply_markup"]
-        buttons = [button.text for row in reply_markup.keyboard for button in row]
-        self.assertIn("⚙️ Mahsulotlar", buttons)
+        self.assertTrue(reply_markup.keyboard[0][0].request_contact)
+        self.assertIn("telefon", message.answer.await_args.args[0].lower())
+
+    async def test_admin_with_phone_but_no_name_is_asked_for_name(self):
+        with TemporaryDirectory() as temp_dir:
+            database_path = Path(temp_dir) / "admin-name.sqlite3"
+            telegram_id = 812345678
+            self.assertTrue(add_admin(database_path, telegram_id, 9001))
+            link_customer_phone(database_path, telegram_id, "+998901234567")
+            message = SimpleNamespace(
+                from_user=SimpleNamespace(id=telegram_id, first_name="New admin", language_code="uz"),
+                answer=AsyncMock(),
+            )
+            state = SimpleNamespace(clear=AsyncMock(), set_state=AsyncMock())
+
+            with patch("bot.main.WEBAPP_URL", ""):
+                await show_menu(message, state, database_path)
+
+        state.set_state.assert_awaited_once_with(RegistrationState.name)
+        self.assertIn("Ismingizni", message.answer.await_args.args[0])
+
+    async def test_new_courier_is_asked_to_share_phone_before_courier_menu(self):
+        with TemporaryDirectory() as temp_dir:
+            database_path = Path(temp_dir) / "courier-menu.sqlite3"
+            telegram_id = 812345678
+            message = SimpleNamespace(
+                from_user=SimpleNamespace(id=telegram_id, first_name="New courier", language_code="uz"),
+                answer=AsyncMock(),
+            )
+            state = SimpleNamespace(clear=AsyncMock(), set_state=AsyncMock())
+
+            with patch("bot.main.WEBAPP_URL", ""), patch("bot.main.is_courier", return_value=True):
+                await show_menu(message, state, database_path)
+
+        state.set_state.assert_awaited_once_with(RegistrationState.contact)
+        reply_markup = message.answer.await_args.kwargs["reply_markup"]
+        self.assertTrue(reply_markup.keyboard[0][0].request_contact)
 
 
 class AdminRemovalHandlerTests(unittest.IsolatedAsyncioTestCase):

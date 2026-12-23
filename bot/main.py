@@ -255,33 +255,7 @@ async def show_menu(message: Message, state: FSMContext, database_path: Path) ->
     )
     courier = is_courier(database_path, customer.id)
     admin = is_admin(database_path, customer.id)
-    if courier:
-        await state.clear()
-        await message.answer(
-            greeting,
-            reply_markup=main_menu_keyboard(
-                WEBAPP_URL,
-                is_admin=admin,
-                is_courier=True,
-                language=language,
-            ),
-            parse_mode="HTML",
-        )
-        return
-    if profile is None and admin:
-        await state.clear()
-        await message.answer(
-            greeting,
-            reply_markup=main_menu_keyboard(
-                WEBAPP_URL,
-                is_admin=True,
-                is_courier=False,
-                language=language,
-            ),
-            parse_mode="HTML",
-        )
-        return
-    if profile is None:
+    if profile is None or not str(profile.get("phone") or "").strip():
         await state.set_state(RegistrationState.contact)
         await message.answer(
             greeting + "\n\n" + (
@@ -297,13 +271,26 @@ async def show_menu(message: Message, state: FSMContext, database_path: Path) ->
             parse_mode="HTML",
         )
         return
-    if not profile["name"]:
+    if not str(profile.get("name") or "").strip():
         await state.set_state(RegistrationState.name)
         await message.answer(
             greeting + "\n\n" + (
                 "Введите имя (1–100 символов)."
                 if language == "ru"
                 else "Ismingizni yuboring (1-100 belgi)."
+            ),
+            parse_mode="HTML",
+        )
+        return
+    if courier:
+        await state.clear()
+        await message.answer(
+            greeting,
+            reply_markup=main_menu_keyboard(
+                WEBAPP_URL,
+                is_admin=admin,
+                is_courier=True,
+                language=language,
             ),
             parse_mode="HTML",
         )
