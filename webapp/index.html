@@ -8,16 +8,16 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/assets/styles.css?v=attar-ui-8">
+    <link rel="stylesheet" href="/assets/styles.css?v=attar-ui-9">
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
-    <script src="/assets/locales.js?v=attar-ui-8"></script>
-    <script src="/assets/app.js?v=attar-ui-8" defer></script>
+    <script src="/assets/locales.js?v=attar-ui-9"></script>
+    <script src="/assets/app.js?v=attar-ui-9" defer></script>
   </head>
   <body>
     <main class="page-shell">
       <div class="seasonal-effects" aria-hidden="true"><span>❄</span><span>✦</span><span>❄</span><span>✦</span></div>
       <header class="topbar">
-        <a class="brand" href="#top" aria-label="Attar Alii bosh sahifa" data-i18n-aria="brandHome">
+        <a class="brand" href="#home" data-page-target="home" aria-label="Attar Alii bosh sahifa" data-i18n-aria="brandHome">
           <img class="brand-logo" src="/assets/logo.jpg" alt="Attar Alii">
           <span class="brand-name">Attar Alii<span>.</span></span>
         </a>
@@ -27,11 +27,12 @@
             <span data-i18n="menuNav">Menyu</span>
           </button>
           <nav class="site-navigation" id="site-navigation" aria-label="Asosiy menyu" data-i18n-aria="mainMenu">
-            <a href="#top" data-i18n="navHome">Bosh sahifa</a>
-            <a href="#new-attars" data-i18n="navNew">Yangi atirlar</a>
-            <a href="#orders" data-i18n="navOrders">Buyurtmalar</a>
-            <a href="#advisor" data-i18n="navAdvisor">Maslahat</a>
-            <a href="#contact" data-i18n="navContact">Aloqa</a>
+            <a href="#home" data-page-target="home" aria-current="page" data-i18n="navHome">Bosh sahifa</a>
+            <a href="#new" data-page-target="new" data-i18n="navNew">Yangi atirlar</a>
+            <a href="#catalog" data-page-target="catalog" data-i18n="menuTitle">Atirlar</a>
+            <a href="#orders" data-page-target="orders" data-i18n="navOrders">Buyurtmalar</a>
+            <a href="#advisor" data-page-target="advisor" data-i18n="navAdvisor">Maslahat</a>
+            <a href="#contact" data-page-target="contact" data-i18n="navContact">Aloqa</a>
           </nav>
         </div>
         <div class="topbar-tools">
@@ -60,19 +61,19 @@
         </div>
       </header>
 
-      <section class="hero" id="top" aria-labelledby="hero-title">
+      <section class="hero" id="top" data-page-view="home" aria-labelledby="hero-title">
         <img class="hero-art" id="hero-art" data-product-id="clive-christian-inox" src="/assets/products/14.jpg" alt="Clive Christian INOX perfume" fetchpriority="high">
         <div class="hero-copy">
           <p class="eyebrow" data-i18n="heroEyebrow">EXTRA ORIGINAL PARFUM</p>
           <h1 id="hero-title">Attar Alii<span aria-hidden="true">.</span></h1>
           <p class="hero-note" data-i18n="heroNote">O‘zingizga mos iforni tanlang. Har bir atirni 10 ml dan boshlang.</p>
-          <a class="hero-link" href="#menu"><span data-i18n="menuLink">Atirlarni ko‘rish</span> <span aria-hidden="true">↓</span></a>
+          <a class="hero-link" href="#catalog" data-page-target="catalog"><span data-i18n="menuLink">Atirlarni ko‘rish</span> <span aria-hidden="true">↓</span></a>
           <div class="hero-signature"><span id="hero-product-count">15</span><span data-i18n="menuTitle">Atirlar</span><i></i><span>10–100 ml</span></div>
         </div>
         <span class="hero-index" aria-hidden="true"><span data-i18n="city">TOSHKENT</span> · 01 / <span id="hero-index-product-count">15</span></span>
       </section>
 
-      <section class="nabor-feature" aria-label="Maxsus taklif" data-i18n-aria="specialOffer">
+      <section class="nabor-feature" data-page-view="home" aria-label="Maxsus taklif" data-i18n-aria="specialOffer">
         <button class="hero-image nabor-banner" id="open-nabor" type="button" aria-label="Naborlar: 5 ta 10 ml tanlang, 6-chisi tekin" data-i18n-aria="naborBannerAria">
           <img class="nabor-banner-photo" src="/assets/naborlar.jpg" alt="" aria-hidden="true" loading="lazy">
           <span class="hero-stamp" data-i18n-html="naborStamp">5 ta<br>1 ta tekin</span>
@@ -85,15 +86,15 @@
         </button>
       </section>
 
-      <section class="new-attars-section" id="new-attars" aria-labelledby="new-attars-title">
+      <section class="new-attars-section" id="new-attars" data-page-view="new" hidden aria-labelledby="new-attars-title">
         <div class="section-heading">
           <div><p class="eyebrow" data-i18n="newEyebrow">YANGI IFORLAR</p><h2 id="new-attars-title" data-i18n="newTitle">Yangi atirlar</h2></div>
-          <a class="text-link" href="#menu" data-i18n="allFragrances">Barcha atirlar</a>
+          <a class="text-link" href="#catalog" data-page-target="catalog" data-i18n="allFragrances">Barcha atirlar</a>
         </div>
         <div class="new-product-grid" id="new-product-grid" aria-live="polite"></div>
       </section>
 
-      <section class="menu-section" id="menu" aria-labelledby="menu-title">
+      <section class="menu-section" id="menu" data-page-view="catalog" hidden aria-labelledby="menu-title">
         <div class="section-heading">
           <div><p class="eyebrow" data-i18n="menuEyebrow">ATTAR ALI TANLOVI</p><h2 id="menu-title" data-i18n="menuTitle">Atirlar</h2></div>
           <span class="menu-count" data-i18n-count="products">15 ta atir</span>
@@ -112,7 +113,7 @@
         <div class="product-grid" id="product-grid" aria-live="polite"></div>
       </section>
 
-      <section class="order-tracking-section" id="orders" aria-labelledby="orders-title">
+      <section class="order-tracking-section" id="orders" data-page-view="orders" hidden aria-labelledby="orders-title">
         <div class="section-heading">
           <div><p class="eyebrow" data-i18n="ordersEyebrow">BUYURTMALAR</p><h2 id="orders-title" data-i18n="ordersTitle">Buyurtmalarim</h2></div>
           <button class="outline-button" id="refresh-orders" type="button" data-i18n="refreshOrders">Yangilash</button>
@@ -121,7 +122,7 @@
         <div class="tracked-orders" id="tracked-orders"></div>
       </section>
 
-      <section class="advisor-section" id="advisor" aria-labelledby="advisor-title">
+      <section class="advisor-section" id="advisor" data-page-view="advisor" hidden aria-labelledby="advisor-title">
         <div class="section-heading">
           <div><p class="eyebrow" data-i18n="chatEyebrow">ATTAR ALII MASLAHATCHISI</p><h2 id="advisor-title" data-i18n="chatTitle">Ifor tanlashga yordam</h2></div>
         </div>
@@ -213,7 +214,7 @@
         </section>
       </section>
 
-      <section class="contact-section" id="contact" aria-labelledby="contact-title">
+      <section class="contact-section" id="contact" data-page-view="contact" hidden aria-labelledby="contact-title">
         <div class="contact-heading"><p class="eyebrow" data-i18n="contactEyebrow">ATTAR ALII</p><h2 id="contact-title" data-i18n="contactTitle">Aloqa</h2></div>
         <div class="contact-layout">
           <div class="contact-primary">

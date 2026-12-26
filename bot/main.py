@@ -1028,7 +1028,7 @@ async def api_groq_chat(request: web.Request) -> web.Response:
     try:
         answer = await _groq_chat_completion(
             api_key,
-            os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile").strip() or "llama-3.3-70b-versatile",
+            os.getenv("GROQ_MODEL", "qwen/qwen3.8-27b").strip() or "qwen/qwen3.8-27b",
             [{"role": "system", "content": system_message}, *messages],
         )
     except (ClientError, asyncio.TimeoutError, ValueError, KeyError, IndexError, TypeError):

@@ -110,6 +110,8 @@ const newProductGrid = document.querySelector("#new-product-grid");
 const siteNavigationWrap = document.querySelector(".topbar-navigation");
 const siteNavigation = document.querySelector("#site-navigation");
 const siteMenuToggle = document.querySelector("#site-menu-toggle");
+const pageShell = document.querySelector(".page-shell");
+const pageViews = document.querySelectorAll("[data-page-view]");
 const ordersMessage = document.querySelector("#orders-message");
 const trackedOrders = document.querySelector("#tracked-orders");
 const refreshOrdersButton = document.querySelector("#refresh-orders");
@@ -286,6 +288,11 @@ languageMenu.addEventListener("click", (event) => {
 document.addEventListener("click", (event) => {
   if (!event.target.closest(".language-picker")) setLanguageMenu(false);
   if (!event.target.closest(".topbar-navigation")) closeSiteNavigation();
+  const pageTrigger = event.target.closest("[data-page-target]");
+  if (pageTrigger) {
+    event.preventDefault();
+    navigateToPage(pageTrigger.dataset.pageTarget);
+  }
 });
 function closeSiteNavigation() {
   siteNavigationWrap.classList.remove("is-open");
@@ -296,9 +303,35 @@ siteMenuToggle.addEventListener("click", () => {
   siteNavigationWrap.classList.toggle("is-open", !isOpen);
   siteMenuToggle.setAttribute("aria-expanded", String(!isOpen));
 });
-siteNavigation.addEventListener("click", (event) => {
-  if (event.target.closest("a")) closeSiteNavigation();
+const pageAliases = { top: "home", "new-attars": "new", menu: "catalog" };
+function navigateToPage(page, { updateHistory = true, scroll = true } = {}) {
+  if (!["home", "new", "catalog", "orders", "advisor", "contact"].includes(page)) return;
+  if (updateHistory && pageShell.dataset.activePage !== page) {
+    history.pushState({ page }, "", `#${page}`);
+  }
+  pageShell.dataset.activePage = page;
+  pageViews.forEach((view) => {
+    view.hidden = view.dataset.pageView !== page;
+  });
+  siteNavigation.querySelectorAll("[data-page-target]").forEach((link) => {
+    if (link.dataset.pageTarget === page) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  });
+  closeSiteNavigation();
+  if (scroll) window.scrollTo({ top: 0, behavior: reduceMotion ? "instant" : "smooth" });
+  if (page === "orders") loadCustomerOrders();
+}
+
+function pageFromHash() {
+  const requested = window.location.hash.slice(1);
+  return pageAliases[requested] || requested;
+}
+
+window.addEventListener("popstate", () => {
+  navigateToPage(pageFromHash() || "home", { updateHistory: false });
 });
+const initialPage = pageFromHash();
+navigateToPage(initialPage || "home", { updateHistory: false, scroll: false });
 document.addEventListener("keydown", (event) => {
   if (event.key !== "Escape") return;
   if (!productDetailOverlay.hidden) {
@@ -740,7 +773,7 @@ chatForm.addEventListener("submit", async (event) => {
     chatInput.disabled = false;
     chatSendButton.disabled = false;
     chatSendButton.textContent = t("chatSend");
-    chatInput.focus();
+    chatInput.blur();
   }
 });
 
@@ -1407,7 +1440,7 @@ adminTrigger.addEventListener("click", async () => {
 });
 document.querySelector("#admin-close").addEventListener("click", () => {
   adminPanel.hidden = true;
-  document.querySelector("#menu").scrollIntoView({ behavior: "smooth", block: "start" });
+  navigateToPage("catalog");
 });
 document.querySelector("#admin-refresh").addEventListener("click", refreshAdminDashboard);
 document.querySelector("#admin-add-product").addEventListener("click", () => openAdminProductForm());
