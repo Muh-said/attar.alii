@@ -23,7 +23,13 @@ const selectedSizes = {};
 const currentLocaleInfo = () => localeOptions.get(currentLocale) || localeOptions.get("uz");
 const currentStrings = () => localeConfig.strings[currentLocale] || localeConfig.strings.uz;
 const t = (key, values = {}) => {
-  let text = currentStrings()[key] ?? localeConfig.strings.uz[key] ?? key;
+  let text = currentStrings()[key]
+    ?? localeConfig.sharedStrings?.[currentLocale]?.[key]
+    ?? localeConfig.adminStrings?.[currentLocale]?.[key]
+    ?? localeConfig.strings.uz[key]
+    ?? localeConfig.sharedStrings?.uz?.[key]
+    ?? localeConfig.adminStrings?.uz?.[key]
+    ?? key;
   return text.replace(/\{(\w+)\}/g, (_, name) => String(values[name] ?? ""));
 };
 const profileChoiceCopy = {
@@ -100,6 +106,22 @@ const adminProductImage = document.querySelector("#admin-product-image");
 const adminImageOptional = document.querySelector("#admin-image-optional");
 const adminFormError = document.querySelector("#admin-form-error");
 const adminSaveButton = document.querySelector("#admin-product-save");
+const newProductGrid = document.querySelector("#new-product-grid");
+const siteNavigationWrap = document.querySelector(".topbar-navigation");
+const siteNavigation = document.querySelector("#site-navigation");
+const siteMenuToggle = document.querySelector("#site-menu-toggle");
+const ordersMessage = document.querySelector("#orders-message");
+const trackedOrders = document.querySelector("#tracked-orders");
+const refreshOrdersButton = document.querySelector("#refresh-orders");
+const chatForm = document.querySelector("#chat-form");
+const chatLog = document.querySelector("#chat-log");
+const chatInput = document.querySelector("#chat-input");
+const chatSendButton = document.querySelector("#chat-send");
+const chatStatus = document.querySelector("#chat-status");
+let customerOrders = [];
+let customerOrdersState = "loading";
+let chatStatusKey = "";
+const chatConversation = [];
 const cart = loadCart();
 const nabors = loadNabors();
 const naborDraft = { paidIds: [], freeId: null, query: "" };
@@ -200,9 +222,14 @@ function applyLocale() {
     element.placeholder = t(element.dataset.i18nPlaceholder);
   });
   document.querySelectorAll("[data-i18n-aria]").forEach((element) => {
-    element.setAttribute("aria-label", t(element.dataset.i18nAria));
+    const values = element.dataset.i18nAriaSize ? { size: element.dataset.i18nAriaSize } : {};
+    element.setAttribute("aria-label", t(element.dataset.i18nAria, values));
+  });
+  document.querySelectorAll("[data-i18n-title]").forEach((element) => {
+    element.title = t(element.dataset.i18nTitle);
   });
   applyProfileChoiceCopy();
+  chatStatus.textContent = chatStatusKey ? t(chatStatusKey) : "";
   const localeInfo = currentLocaleInfo();
   document.querySelector("#language-code").textContent = localeInfo.code;
   document.querySelector("#language-name").textContent = localeInfo.name;
@@ -212,6 +239,12 @@ function applyLocale() {
     button.classList.toggle("selected", selected);
   });
   renderProducts();
+  renderNewAttars();
+  renderCustomerOrders();
+  if (!adminProductOverlay.hidden) {
+    adminProductTitle.textContent = t(editingProductId ? "adminEditTitle" : "adminNewTitle");
+    adminImageOptional.textContent = t(editingProductId ? "adminImageOptional" : "adminImageRequired");
+  }
   renderCart();
   if (!productDetailOverlay.hidden) renderProductDetail(activeProductDetailId);
   if (!naborOverlay.hidden) renderNaborModal();
@@ -228,13 +261,43 @@ languageTrigger.addEventListener("click", () => setLanguageMenu(languageMenu.hid
 languageMenu.addEventListener("click", (event) => {
   const option = event.target.closest("[data-locale]");
   if (!option) return;
+  const localeChanged = currentLocale !== option.dataset.locale;
   currentLocale = option.dataset.locale;
   try { localStorage.setItem(localeStorageKey, currentLocale); } catch { /* storage may be unavailable */ }
   setLanguageMenu(false);
   applyLocale();
+  if (localeChanged) {
+    chatConversation.length = 0;
+    chatLog.replaceChildren();
+    appendChatMessage("assistant", t("chatGreeting"));
+    chatStatusKey = "";
+    chatStatus.textContent = "";
+  }
+  if (isAdmin) {
+    const activeTab = document.querySelector(".admin-tab.active")?.dataset.adminTab;
+    if (activeTab === "products") {
+      renderAdminProducts();
+      adminFeedback.textContent = t("adminProductCount", { count: adminProducts.length });
+    }
+    if (activeTab === "popular") loadAdminAnalytics();
+    if (activeTab === "users") loadAdminUsers(adminUserPage);
+  }
 });
 document.addEventListener("click", (event) => {
   if (!event.target.closest(".language-picker")) setLanguageMenu(false);
+  if (!event.target.closest(".topbar-navigation")) closeSiteNavigation();
+});
+function closeSiteNavigation() {
+  siteNavigationWrap.classList.remove("is-open");
+  siteMenuToggle.setAttribute("aria-expanded", "false");
+}
+siteMenuToggle.addEventListener("click", () => {
+  const isOpen = siteMenuToggle.getAttribute("aria-expanded") === "true";
+  siteNavigationWrap.classList.toggle("is-open", !isOpen);
+  siteMenuToggle.setAttribute("aria-expanded", String(!isOpen));
+});
+siteNavigation.addEventListener("click", (event) => {
+  if (event.target.closest("a")) closeSiteNavigation();
 });
 document.addEventListener("keydown", (event) => {
   if (event.key !== "Escape") return;
@@ -245,6 +308,11 @@ document.addEventListener("keydown", (event) => {
   if (!languageMenu.hidden) {
     setLanguageMenu(false);
     languageTrigger.focus();
+    return;
+  }
+  if (siteMenuToggle.getAttribute("aria-expanded") === "true") {
+    closeSiteNavigation();
+    siteMenuToggle.focus();
   }
 });
 
@@ -514,7 +582,167 @@ function renderProducts() {
   observeVisibleProductCards();
   if (!visibleProducts.length) grid.innerHTML = `<p class="empty-results">${escapeHtml(t("noResults"))}</p>`;
   document.querySelector(".menu-count").textContent = t("productsCount", { count: visibleProducts.length });
+  document.querySelector("#hero-product-count").textContent = String(PRODUCTS.length);
+  document.querySelector("#hero-index-product-count").textContent = String(PRODUCTS.length);
 }
+
+function parseProductCreatedAt(value) {
+  if (typeof value !== "string") return null;
+  const normalized = value.includes("T") ? value : `${value.replace(" ", "T")}Z`;
+  const createdAt = new Date(normalized);
+  return Number.isNaN(createdAt.getTime()) ? null : createdAt;
+}
+
+function renderNewAttars() {
+  const newAttars = PRODUCTS.filter((product) => product.is_new === true)
+    .sort((left, right) => (parseProductCreatedAt(right.created_at)?.getTime() || 0) - (parseProductCreatedAt(left.created_at)?.getTime() || 0))
+    .slice(0, 3);
+  if (!newAttars.length) {
+    newProductGrid.innerHTML = `<p class="new-attar-empty">${escapeHtml(t("noNewAttars"))}</p>`;
+    return;
+  }
+  newProductGrid.innerHTML = newAttars.map((product) => `
+    <article class="new-attar-card">
+      <button class="new-attar-image" type="button" data-open-product="${escapeHtml(product.id)}" aria-label="${escapeHtml(t("viewDetails"))}: ${escapeHtml(product.name)}">
+        <img src="${escapeHtml(product.image)}" alt="${escapeHtml(product.name)}" loading="lazy" decoding="async">
+      </button>
+      <div class="new-attar-copy">
+        <span class="new-attar-badge">${escapeHtml(t("newBadge"))}</span>
+        <h3>${escapeHtml(product.name)}</h3>
+        ${product.description ? `<p>${escapeHtml(product.description)}</p>` : ""}
+        <button class="new-attar-open" type="button" data-open-product="${escapeHtml(product.id)}">${escapeHtml(t("viewDetails"))} →</button>
+      </div>
+    </article>`).join("");
+}
+
+newProductGrid.addEventListener("click", (event) => {
+  const trigger = event.target.closest("[data-open-product]");
+  if (trigger) openProductDetail(trigger.dataset.openProduct);
+});
+
+const orderStatusKeys = {
+  new: "statusNew", confirmed: "statusConfirmed", preparing: "statusPreparing",
+  ready: "statusReady", on_the_way: "statusOnWay", delivered: "statusDelivered",
+  cancelled: "statusCancelled",
+};
+
+function renderCustomerOrders() {
+  const stateCopy = {
+    loading: "ordersLoading", empty: "ordersEmpty", auth: "ordersLogin", error: "ordersFailed",
+  };
+  ordersMessage.textContent = customerOrdersState === "ready" && customerOrders.length
+    ? ""
+    : t(stateCopy[customerOrdersState] || "ordersFailed");
+  trackedOrders.innerHTML = customerOrders.map((order) => {
+    const status = orderStatusKeys[order.status] ? order.status : "new";
+    const statusMessageKey = status === "on_the_way" ? "orderOnWayMessage"
+      : status === "delivered" ? "orderDeliveredMessage"
+        : status === "cancelled" ? "orderCancelledMessage" : "orderPreparingMessage";
+    const createdAt = parseProductCreatedAt(order.created_at);
+    const dateText = createdAt
+      ? new Intl.DateTimeFormat(currentLocaleInfo().number, { dateStyle: "medium", timeStyle: "short" }).format(createdAt)
+      : "";
+    return `<article class="tracked-order">
+      <div class="tracked-order-main"><strong>#${escapeHtml(order.order_id)}</strong><time>${escapeHtml(dateText)}</time></div>
+      <span class="order-status" data-status="${escapeHtml(status)}">${escapeHtml(t(orderStatusKeys[status]))}</span>
+      <strong class="tracked-order-total">${money(Number(order.total) || 0)}</strong>
+      <p class="tracked-order-message">${escapeHtml(t(statusMessageKey))}</p>
+    </article>`;
+  }).join("");
+}
+
+async function loadCustomerOrders() {
+  if (!telegramWebApp?.initData) {
+    customerOrders = [];
+    customerOrdersState = "auth";
+    renderCustomerOrders();
+    return;
+  }
+  customerOrdersState = "loading";
+  renderCustomerOrders();
+  refreshOrdersButton.disabled = true;
+  try {
+    const response = await fetch("/api/orders", {
+      headers: { "X-Telegram-Init-Data": telegramWebApp.initData },
+      cache: "no-store",
+    });
+    const result = await response.json();
+    if (response.status === 401) {
+      customerOrdersState = "auth";
+      customerOrders = [];
+    } else if (!response.ok) {
+      throw new Error(t("ordersFailed"));
+    } else {
+      customerOrders = Array.isArray(result.orders) ? result.orders : [];
+      customerOrdersState = customerOrders.length ? "ready" : "empty";
+    }
+  } catch {
+    customerOrders = [];
+    customerOrdersState = "error";
+  } finally {
+    refreshOrdersButton.disabled = false;
+    renderCustomerOrders();
+  }
+}
+
+refreshOrdersButton.addEventListener("click", loadCustomerOrders);
+
+function appendChatMessage(role, content) {
+  const message = document.createElement("p");
+  message.className = `chat-message ${role}`;
+  message.textContent = content;
+  chatLog.append(message);
+  chatLog.scrollTop = chatLog.scrollHeight;
+}
+
+chatForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const content = chatInput.value.trim();
+  if (!content || chatSendButton.disabled) return;
+  if (!telegramWebApp?.initData) {
+    chatStatusKey = "chatLogin";
+    chatStatus.textContent = t("chatLogin");
+    return;
+  }
+  chatConversation.push({ role: "user", content });
+  appendChatMessage("user", content);
+  chatInput.value = "";
+  chatInput.disabled = true;
+  chatSendButton.disabled = true;
+  chatSendButton.textContent = t("chatSending");
+  chatStatusKey = "";
+  chatStatus.textContent = "";
+  const requestLocale = currentLocale;
+  let chatErrorKey = "chatFailed";
+  try {
+    const response = await fetch("/api/chat", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Telegram-Init-Data": telegramWebApp.initData,
+      },
+      body: JSON.stringify({ locale: currentLocale, messages: chatConversation.slice(-8) }),
+    });
+    const result = await response.json();
+    if (requestLocale !== currentLocale) return;
+    if (!response.ok) {
+      chatErrorKey = result.error === "chat_unavailable" ? "chatUnavailable" : "chatFailed";
+      throw new Error(chatErrorKey);
+    }
+    if (typeof result.answer !== "string" || !result.answer.trim()) throw new Error("chatFailed");
+    chatConversation.push({ role: "assistant", content: result.answer });
+    if (chatConversation.length > 12) chatConversation.splice(0, chatConversation.length - 12);
+    appendChatMessage("assistant", result.answer);
+  } catch {
+    chatStatusKey = chatErrorKey;
+    chatStatus.textContent = t(chatErrorKey);
+  } finally {
+    chatInput.disabled = false;
+    chatSendButton.disabled = false;
+    chatSendButton.textContent = t("chatSend");
+    chatInput.focus();
+  }
+});
 
 function renderProductDetail(productId) {
   const product = PRODUCTS.find((item) => item.id === productId);
@@ -1013,46 +1241,46 @@ function adminHeaders() {
 
 async function loadAdminProducts() {
   if (!isAdmin) return;
-  adminFeedback.textContent = "Yuklanmoqda…";
+  adminFeedback.textContent = t("adminLoading");
   try {
     const response = await fetch("/api/products", {
       cache: "no-store",
       headers: adminHeaders(),
     });
     const result = await response.json();
-    if (!response.ok) throw new Error(result.error || "Mahsulotlarni yuklab bo‘lmadi.");
+    if (!response.ok) throw new Error(t("adminLoadFailed"));
     adminProducts = Array.isArray(result.products) ? result.products : [];
     renderAdminProducts();
-    adminFeedback.textContent = `${adminProducts.length} ta mahsulot`;
-  } catch (error) {
-    adminFeedback.textContent = error.message || "Mahsulotlarni yuklab bo‘lmadi.";
+    adminFeedback.textContent = t("adminProductCount", { count: adminProducts.length });
+  } catch {
+    adminFeedback.textContent = t("adminLoadFailed");
   }
 }
 
 async function loadAdminAnalytics() {
   if (!isAdmin) return;
-  adminTopViewed.innerHTML = '<p class="admin-empty">Yuklanmoqda…</p>';
+  adminTopViewed.innerHTML = `<p class="admin-empty">${escapeHtml(t("adminLoading"))}</p>`;
   try {
     const response = await fetch("/api/admin/analytics", {
       headers: adminHeaders(),
       cache: "no-store",
     });
     const result = await response.json();
-    if (!response.ok) throw new Error(result.error || "Hisobotni yuklab bo‘lmadi.");
-    adminAnalyticsUserTotal.textContent = `Jami mijozlar: ${Number(result.total_users).toLocaleString(currentLocaleInfo().number)}`;
+    if (!response.ok) throw new Error(t("adminLoadFailed"));
+    adminAnalyticsUserTotal.textContent = t("adminCustomersTotal", { count: Number(result.total_users).toLocaleString(currentLocaleInfo().number) });
     if (!result.top_viewed?.length) {
-      adminTopViewed.innerHTML = '<p class="admin-empty">Hozircha ko‘rishlar qayd etilmagan.</p>';
+      adminTopViewed.innerHTML = `<p class="admin-empty">${escapeHtml(t("adminNoViews"))}</p>`;
       return;
     }
     adminTopViewed.innerHTML = result.top_viewed.map((product, index) => `
       <article class="admin-insight-row">
         <span class="admin-rank">${index + 1}</span>
-        <div class="admin-insight-name"><strong>${escapeHtml(product.name)}</strong><small>${Number(product.viewer_count)} ta foydalanuvchi ko‘rgan</small></div>
-        <div class="admin-insight-count"><strong>${Number(product.view_count).toLocaleString(currentLocaleInfo().number)}</strong><small>jami ko‘rish</small></div>
-        <div class="admin-insight-count recent"><strong>${Number(product.views_last_7_days).toLocaleString(currentLocaleInfo().number)}</strong><small>so‘nggi 7 kun</small></div>
+        <div class="admin-insight-name"><strong>${escapeHtml(product.name)}</strong><small>${escapeHtml(t("adminViewerCount", { count: Number(product.viewer_count) }))}</small></div>
+        <div class="admin-insight-count"><strong>${Number(product.view_count).toLocaleString(currentLocaleInfo().number)}</strong><small>${escapeHtml(t("adminTotalViews"))}</small></div>
+        <div class="admin-insight-count recent"><strong>${Number(product.views_last_7_days).toLocaleString(currentLocaleInfo().number)}</strong><small>${escapeHtml(t("adminRecentViews"))}</small></div>
       </article>`).join("");
-  } catch (error) {
-    adminTopViewed.innerHTML = `<p class="admin-empty">${escapeHtml(error.message || "Hisobotni yuklab bo‘lmadi.")}</p>`;
+  } catch {
+    adminTopViewed.innerHTML = `<p class="admin-empty">${escapeHtml(t("adminLoadFailed"))}</p>`;
   }
 }
 
@@ -1060,7 +1288,7 @@ async function loadAdminUsers(page = 0) {
   if (!isAdmin) return;
   adminUserPage = Math.max(0, page);
   const query = adminUserSearch.value.trim();
-  adminUserList.innerHTML = '<p class="admin-empty">Yuklanmoqda…</p>';
+  adminUserList.innerHTML = `<p class="admin-empty">${escapeHtml(t("adminLoading"))}</p>`;
   try {
     const params = new URLSearchParams({ page: String(adminUserPage), q: query });
     const response = await fetch(`/api/admin/users?${params}`, {
@@ -1068,25 +1296,25 @@ async function loadAdminUsers(page = 0) {
       cache: "no-store",
     });
     const result = await response.json();
-    if (!response.ok) throw new Error(result.error || "Foydalanuvchilarni yuklab bo‘lmadi.");
+    if (!response.ok) throw new Error(t("adminLoadFailed"));
     adminUserTotal = Number(result.total) || 0;
-    adminUserCount.textContent = `${adminUserTotal.toLocaleString(currentLocaleInfo().number)} ta ro‘yxatdan o‘tgan foydalanuvchi`;
+    adminUserCount.textContent = t("adminCustomerCount", { count: adminUserTotal.toLocaleString(currentLocaleInfo().number) });
     adminUsersPage.textContent = `${adminUserTotal ? adminUserPage + 1 : 0} / ${Math.max(1, Math.ceil(adminUserTotal / result.page_size))}`;
     adminUsersPrev.disabled = adminUserPage <= 0;
     adminUsersNext.disabled = (adminUserPage + 1) * result.page_size >= adminUserTotal;
     if (!result.users?.length) {
-      adminUserList.innerHTML = '<p class="admin-empty">Mos foydalanuvchi topilmadi.</p>';
+      adminUserList.innerHTML = `<p class="admin-empty">${escapeHtml(t("adminNoUserMatches"))}</p>`;
       return;
     }
     adminUserList.innerHTML = result.users.map((user) => `
       <article class="admin-user-row">
-        <div class="admin-user-main"><strong>${escapeHtml(user.name || "Ism kiritilmagan")}</strong><span>${escapeHtml(user.phone || "Telefon yo‘q")}</span></div>
-        <div class="admin-user-id"><span>Telegram ID</span><strong>${Number(user.telegram_id)}</strong></div>
-        <div class="admin-user-stats"><span>${Number(user.order_count)} buyurtma</span><span>${Number(user.view_count)} ko‘rish</span></div>
+        <div class="admin-user-main"><strong>${escapeHtml(user.name || t("adminMissingName"))}</strong><span>${escapeHtml(user.phone || t("adminMissingPhone"))}</span></div>
+        <div class="admin-user-id"><span>${escapeHtml(t("adminTelegramId"))}</span><strong>${Number(user.telegram_id)}</strong></div>
+        <div class="admin-user-stats"><span>${escapeHtml(t("adminOrderCount", { count: Number(user.order_count) }))}</span><span>${escapeHtml(t("adminViewCount", { count: Number(user.view_count) }))}</span></div>
         <time>${escapeHtml(String(user.created_at || "").slice(0, 10))}</time>
       </article>`).join("");
-  } catch (error) {
-    adminUserList.innerHTML = `<p class="admin-empty">${escapeHtml(error.message || "Foydalanuvchilarni yuklab bo‘lmadi.")}</p>`;
+  } catch {
+    adminUserList.innerHTML = `<p class="admin-empty">${escapeHtml(t("adminLoadFailed"))}</p>`;
   }
 }
 
@@ -1113,11 +1341,11 @@ function renderAdminProducts() {
     product.name.toLocaleLowerCase(currentLocaleInfo().lang).includes(query),
   );
   if (!adminProducts.length) {
-    adminProductList.innerHTML = '<p class="admin-empty">Hozircha mahsulot yo‘q. Birinchi mahsulotni qo‘shing.</p>';
+    adminProductList.innerHTML = `<p class="admin-empty">${escapeHtml(t("adminNoProducts"))}</p>`;
     return;
   }
   if (!visibleProducts.length) {
-    adminProductList.innerHTML = '<p class="admin-empty">Mos mahsulot topilmadi.</p>';
+    adminProductList.innerHTML = `<p class="admin-empty">${escapeHtml(t("adminNoProductMatches"))}</p>`;
     return;
   }
   adminProductList.innerHTML = visibleProducts.map((product) => {
@@ -1126,15 +1354,15 @@ function renderAdminProducts() {
       .map(([size, price]) => `${size} ml · ${money(price)}`)
       .join("　/　");
     const availability = product.is_available
-      ? '<span class="admin-status available">Mavjud</span>'
-      : '<span class="admin-status unavailable">Tugagan</span>';
+      ? `<span class="admin-status available">${escapeHtml(t("adminAvailableStatus"))}</span>`
+      : `<span class="admin-status unavailable">${escapeHtml(t("adminUnavailableStatus"))}</span>`;
     return `<article class="admin-product-row" data-product-id="${escapeHtml(product.id)}">
       <img class="admin-product-image" src="${escapeHtml(product.image || "")}" alt="${escapeHtml(product.name)}" loading="lazy">
       <div class="admin-product-copy"><h3>${escapeHtml(product.name)}</h3><p>${escapeHtml(prices)}</p></div>
       ${availability}
       <div class="admin-product-actions">
-        <button class="admin-secondary-button" type="button" data-admin-edit="${escapeHtml(product.id)}" aria-label="Tahrirlash: ${escapeHtml(product.name)}" title="Tahrirlash">✎</button>
-        <button class="admin-secondary-button danger" type="button" data-admin-delete="${escapeHtml(product.id)}" aria-label="O‘chirish: ${escapeHtml(product.name)}" title="O‘chirish">×</button>
+        <button class="admin-secondary-button" type="button" data-admin-edit="${escapeHtml(product.id)}" aria-label="${escapeHtml(t("adminEdit"))}: ${escapeHtml(product.name)}" title="${escapeHtml(t("adminEdit"))}">✎</button>
+        <button class="admin-secondary-button danger" type="button" data-admin-delete="${escapeHtml(product.id)}" aria-label="${escapeHtml(t("adminDelete"))}: ${escapeHtml(product.name)}" title="${escapeHtml(t("adminDelete"))}">×</button>
       </div>
     </article>`;
   }).join("");
@@ -1147,8 +1375,8 @@ function openAdminProductForm(product = null) {
   adminProductForm.elements.namedItem("description").value = product?.description || "";
   adminProductForm.elements.namedItem("gender").value = product?.gender || "";
   document.querySelector("#admin-product-available").checked = product?.is_available !== false;
-  adminImageOptional.textContent = product ? "(rasmni almashtirish ixtiyoriy)" : "(majburiy)";
-  adminProductTitle.textContent = product ? "Mahsulotni tahrirlash" : "Yangi mahsulot";
+  adminImageOptional.textContent = t(product ? "adminImageOptional" : "adminImageRequired");
+  adminProductTitle.textContent = t(product ? "adminEditTitle" : "adminNewTitle");
   adminProductImage.required = !product;
     document.querySelector("#admin-remove-image").checked = false;
     document.querySelector("#admin-remove-image-wrap").hidden = !product?.image;
@@ -1202,10 +1430,10 @@ document.querySelector("#admin-send-report").addEventListener("click", async () 
       headers: adminHeaders(),
     });
     const result = await response.json();
-    if (!response.ok) throw new Error(result.error || "Hisobot yuborilmadi.");
-    showToast("Hisobot Telegram’ga yuborildi.");
-  } catch (error) {
-    showToast(error.message || "Hisobot yuborilmadi.");
+    if (!response.ok) throw new Error(t("adminReportFailed"));
+    showToast(t("adminReportSent"));
+  } catch {
+    showToast(t("adminReportFailed"));
   } finally {
     button.disabled = false;
   }
@@ -1232,19 +1460,19 @@ adminProductList.addEventListener("click", async (event) => {
   const deleteButton = event.target.closest("[data-admin-delete]");
   if (!deleteButton) return;
   const product = adminProducts.find((item) => item.id === deleteButton.dataset.adminDelete);
-  if (!product || !window.confirm(`“${product.name}” mahsuloti o‘chirilsinmi?`)) return;
+  if (!product || !window.confirm(t("adminConfirmDelete", { name: product.name }))) return;
   try {
     const response = await fetch(`/api/admin/products/${encodeURIComponent(product.id)}`, {
       method: "DELETE",
       headers: adminHeaders(),
     });
     const result = await response.json();
-    if (!response.ok) throw new Error(result.error || "Mahsulot o‘chirilmadi.");
+    if (!response.ok) throw new Error(t("adminDeleteFailed"));
     await Promise.all([loadAdminProducts(), loadProductCatalog()]);
     applyLocale();
-    showToast("Mahsulot o‘chirildi.");
-  } catch (error) {
-    showToast(error.message || "Mahsulot o‘chirilmadi.");
+    showToast(t("adminDeleteSuccess"));
+  } catch {
+    showToast(t("adminDeleteFailed"));
   }
 });
 
@@ -1259,17 +1487,17 @@ adminProductForm.addEventListener("submit", async (event) => {
     const normalized = rawPrice.replace(/[\s,_]/g, "");
     const price = Number(normalized);
     if (!/^\d+$/.test(normalized) || !Number.isSafeInteger(price) || price <= 0) {
-      adminFormError.textContent = `${checkbox.value} ml uchun musbat narx kiriting.`;
+      adminFormError.textContent = t("adminPriceInvalid", { size: checkbox.value });
       return;
     }
     prices[checkbox.value] = price;
   }
   if (!Object.keys(prices).length) {
-    adminFormError.textContent = "Kamida bitta hajm va narx tanlang.";
+    adminFormError.textContent = t("adminPriceRequired");
     return;
   }
   if (!editingProductId && !adminProductImage.files.length) {
-    adminFormError.textContent = "Mahsulot rasmini yuklang.";
+    adminFormError.textContent = t("adminImageRequiredError");
     return;
   }
   const payload = new FormData(adminProductForm);
@@ -1279,9 +1507,8 @@ adminProductForm.addEventListener("submit", async (event) => {
   const endpoint = editingProductId
     ? `/api/admin/products/${encodeURIComponent(editingProductId)}`
     : "/api/admin/products";
-  const originalLabel = adminSaveButton.querySelector("span").textContent;
   adminSaveButton.disabled = true;
-  adminSaveButton.querySelector("span").textContent = "Saqlanmoqda…";
+  adminSaveButton.querySelector("span").textContent = t("adminSaving");
   adminFormError.textContent = "";
   try {
     const response = await fetch(endpoint, {
@@ -1290,16 +1517,16 @@ adminProductForm.addEventListener("submit", async (event) => {
       body: payload,
     });
     const result = await response.json();
-    if (!response.ok) throw new Error(result.error || "Mahsulot saqlanmadi.");
+    if (!response.ok) throw new Error(t("adminSaveFailed"));
     closeAdminProductForm();
     await Promise.all([loadAdminProducts(), loadProductCatalog()]);
     applyLocale();
-    showToast(editingProductId ? "Mahsulot yangilandi." : "Mahsulot qo‘shildi.");
-  } catch (error) {
-    adminFormError.textContent = error.message || "Mahsulot saqlanmadi.";
+    showToast(t(editingProductId ? "adminProductUpdated" : "adminProductAdded"));
+  } catch {
+    adminFormError.textContent = t("adminSaveFailed");
   } finally {
     adminSaveButton.disabled = false;
-    adminSaveButton.querySelector("span").textContent = originalLabel;
+    adminSaveButton.querySelector("span").textContent = t("adminSave");
   }
 });
 
@@ -1378,6 +1605,7 @@ form.addEventListener("submit", async (event) => {
     } catch { /* storage may be unavailable */ }
     saveCart();
     saveNabors();
+    await loadCustomerOrders();
     PRODUCTS.forEach((product) => renderControl(product.id, selectedSizes[product.id]));
     renderCart();
     closeCheckout();
@@ -1421,6 +1649,7 @@ function applyColorScheme() {
 }
 
 loadProductCatalog().finally(applyLocale);
+loadCustomerOrders();
 window.setInterval(rotateHeroImage, HERO_IMAGE_ROTATION_MS);
 window.setInterval(() => {
   if (!document.hidden) loadProductCatalog().finally(applyLocale);
@@ -1428,9 +1657,13 @@ window.setInterval(() => {
 window.setInterval(() => {
   if (!document.hidden) refreshHeroImagePool();
 }, HERO_IMAGE_REFRESH_MS);
+window.setInterval(() => {
+  if (!document.hidden) loadCustomerOrders();
+}, 30_000);
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) loadProductCatalog().finally(applyLocale);
   if (!document.hidden) refreshHeroImagePool();
+  if (!document.hidden) loadCustomerOrders();
 });
 telegramWebApp?.onEvent?.("themeChanged", applyColorScheme);
 systemColorScheme.addEventListener?.("change", applyColorScheme);
