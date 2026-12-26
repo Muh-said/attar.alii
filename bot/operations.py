@@ -100,48 +100,6 @@ def _courier_order_keyboard(order: dict[str, Any]) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-def _courier_offer_keyboard(order: dict[str, Any]) -> InlineKeyboardMarkup:
-    order_id = str(order["order_id"])
-    rows = []
-    lat, lng = order.get("lat"), order.get("lng")
-    if lat is not None and lng is not None:
-        coordinates = f"{lat},{lng}"
-        rows.append([
-            InlineKeyboardButton(
-                text="Google Maps", url=f"https://www.google.com/maps/search/?api=1&query={quote(coordinates)}"
-            ),
-            InlineKeyboardButton(
-                text="Yo'nalish", url=f"https://www.google.com/maps/dir/?api=1&destination={quote(coordinates)}"
-            ),
-        ])
-    rows.append([InlineKeyboardButton(
-        text="Buyurtmani olish", callback_data=f"ops:courier:claim:{order_id}"
-    )])
-    return InlineKeyboardMarkup(inline_keyboard=rows)
-
-
-async def notify_couriers_of_delivery(bot: Bot, database_path: Path, order_id: str) -> None:
-    order = get_delivery_order(database_path, order_id)
-    if order is None or order.get("fulfillment") != "delivery":
-        return
-    for courier in list_couriers(database_path):
-        courier_id = courier.get("telegram_id")
-        if isinstance(courier_id, bool) or not isinstance(courier_id, int):
-            continue
-        try:
-            await bot.send_message(
-                courier_id,
-                _order_text(order),
-                reply_markup=_courier_offer_keyboard(order),
-                parse_mode="HTML",
-            )
-            lat, lng = order.get("lat"), order.get("lng")
-            if lat is not None and lng is not None:
-                await bot.send_location(courier_id, latitude=float(lat), longitude=float(lng))
-        except Exception:
-            logger.exception("Courier delivery notification failed (#%s)", order_id)
-
-
 async def _notify_customer(bot: Bot, order: dict[str, Any], status: str) -> None:
     customer_id = order.get("customer_telegram_id")
     if not isinstance(customer_id, int):

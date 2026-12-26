@@ -1,4 +1,3 @@
-import asyncio
 import hashlib
 import hmac
 from io import BytesIO
@@ -6,7 +5,7 @@ import json
 import os
 import time
 import unittest
-from datetime import datetime, timezone
+from datetime import datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any, cast
@@ -23,11 +22,9 @@ from bot.business_hours import closed_message
 from bot.greetings import build_greeting_message, greeting_period
 from bot.geocoding import reverse_geocode
 from bot.keyboards import main_menu_keyboard
-from bot.main import InvalidInitData, api_admin_analytics, api_admin_create_product, api_admin_delete_product, api_admin_send_view_report, api_admin_update_product, api_admin_users, api_config, api_create_order, api_customer_orders, api_groq_chat, api_product_image, api_products, api_record_product_views, import_channel_product_message, import_forwarded_channel_product, normalize_phone, save_and_notify_order, show_menu, validate_telegram_init_data, version_webapp_url
+from bot.main import InvalidInitData, api_admin_analytics, api_admin_create_product, api_admin_delete_product, api_admin_send_view_report, api_admin_update_product, api_admin_users, api_config, api_create_order, api_product_image, api_products, api_record_product_views, import_channel_product_message, import_forwarded_channel_product, normalize_phone, save_and_notify_order, show_menu, validate_telegram_init_data, version_webapp_url
 from bot.main import RegistrationState
-from bot.main import _is_new_admin_product
 from bot.notifications import notify_admin
-from bot.operations import notify_couriers_of_delivery
 from bot.orders import build_order, format_delivery_address
 from bot.order_store import add_admin, create_product, deactivate_product, get_customer_by_telegram, get_products, is_admin, link_customer_phone, list_customer_orders, list_removable_admins, remove_admin, save_order, set_customer_name, set_product_availability, upsert_channel_product
 from bot.telegram_shop import (
@@ -54,15 +51,6 @@ class ExternalIntegrationConfigTests(unittest.TestCase):
     def test_telegram_payment_is_hidden_without_provider_credentials(self):
         with patch.dict(os.environ, {"PAYMENT_PROVIDER_TOKEN": ""}):
             self.assertIsNone(payment_config())
-
-
-class NewAdminProductTests(unittest.TestCase):
-    def test_new_attar_expires_at_two_calendar_months(self):
-        now = datetime(2026, 12, 31, 10, 0, 0, tzinfo=timezone.utc)
-        self.assertTrue(_is_new_admin_product("2026-10-31 10:00:00", True, now=now))
-        self.assertFalse(_is_new_admin_product("2026-10-31 09:59:59", True, now=now))
-        self.assertFalse(_is_new_admin_product("2026-10-31 10:00:00", False, now=now))
-        self.assertFalse(_is_new_admin_product("2027-01-01 10:00:00", True, now=now))
 
 
 class AdminMembershipTests(unittest.TestCase):
@@ -462,8 +450,6 @@ class WebProductApiTests(unittest.IsolatedAsyncioTestCase):
 
             product = next(item for item in json.loads(products_response.text)["products"] if item["id"] == product_id)
             self.assertEqual(product["image"], f"/api/products/{product_id}/image")
-            self.assertTrue(product["is_admin_added"])
-            self.assertRegex(product["created_at"], r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$")
             self.assertEqual(image_response.body, b"image-bytes")
 
     async def test_unavailable_product_remains_in_public_catalog(self):
@@ -664,115 +650,6 @@ class WebOrderApiTests(unittest.IsolatedAsyncioTestCase):
             "order_id": "ORDER1",
             "admin_notified": False,
         })
-
-
-class CustomerOrderStatusApiTests(unittest.IsolatedAsyncioTestCase):
-    async def test_customer_orders_are_scoped_to_signed_in_telegram_user(self):
-        with TemporaryDirectory() as temp_dir:
-            database_path = Path(temp_dir) / "customer-orders.sqlite3"
-            first_user = link_customer_phone(database_path, 7311, "+998907311731")
-            second_user = link_customer_phone(database_path, 8422, "+998908422842")
-            products = get_products(database_path)
-            product_id = next(iter(products))
-            for profile, telegram_id, name, phone in (
-                (first_user, 7311, "First", "+998907311731"),
-                (second_user, 8422, "Second", "+998908422842"),
-            ):
-                order = build_order({
-                    "items": [{"id": product_id, "quantity": 1}], "name": name,
-                    "phone": phone, "fulfillment": "pickup", "address": "", "note": "",
-                }, products=products)
-                save_order(order, telegram_id, "", database_path, user_id=int(profile["id"]))
-
-            request = SimpleNamespace(headers={"X-Telegram-Init-Data": "signed"})
-            with patch("bot.main.DATABASE_PATH", database_path), \
-                 patch("bot.main.validate_telegram_init_data", return_value={"id": 7311}):
-                response = await api_customer_orders(request)
-
-        payload = json.loads(response.text)
-        self.assertEqual(response.status, 200)
-        self.assertEqual(len(payload["orders"]), 1)
-        self.assertEqual(payload["orders"][0]["status"], "new")
-        self.assertNotIn("address", payload["orders"][0])
-
-    async def test_customer_orders_reject_invalid_telegram_data(self):
-        request = SimpleNamespace(headers={})
-        with patch("bot.main.validate_telegram_init_data", side_effect=InvalidInitData("bad")):
-            response = await api_customer_orders(request)
-        self.assertEqual(response.status, 401)
-
-
-class CourierDeliveryNotificationTests(unittest.IsolatedAsyncioTestCase):
-    async def test_couriers_receive_order_details_and_claim_action(self):
-        order = {
-            "order_id": "ORDER42", "status": "new", "fulfillment": "delivery",
-            "customer_name": "Said", "order_phone": "+998931995910",
-            "total": 45000, "payment_status": "unpaid", "address": "Tashkent, 17/7",
-            "note": "Call on arrival", "items_json": json.dumps([
-                {"name": "Rose Attar", "quantity": 2},
-            ]), "lat": 41.3, "lng": 69.2,
-        }
-        bot = SimpleNamespace(send_message=AsyncMock(), send_location=AsyncMock())
-        with patch("bot.operations.get_delivery_order", return_value=order), \
-             patch("bot.operations.list_couriers", return_value=[{"telegram_id": 8811}]):
-            await notify_couriers_of_delivery(bot, Path("orders.sqlite3"), "ORDER42")
-
-        bot.send_message.assert_awaited_once()
-        args, kwargs = bot.send_message.await_args
-        self.assertEqual(args[0], 8811)
-        self.assertIn("+998931995910", args[1])
-        self.assertIn("Tashkent, 17/7", args[1])
-        self.assertIn("Rose Attar × 2", args[1])
-        buttons = [button for row in kwargs["reply_markup"].inline_keyboard for button in row]
-        self.assertTrue(any("maps/dir" in (button.url or "") for button in buttons))
-        self.assertTrue(any(button.callback_data == "ops:courier:claim:ORDER42" for button in buttons))
-        bot.send_location.assert_awaited_once_with(8811, latitude=41.3, longitude=69.2)
-
-
-class GroqChatApiTests(unittest.IsolatedAsyncioTestCase):
-    def _request(self):
-        return SimpleNamespace(
-            headers={"X-Telegram-Init-Data": "signed"},
-            json=AsyncMock(return_value={
-                "locale": "en", "messages": [{"role": "user", "content": "Recommend a fresh scent"}],
-            }),
-        )
-
-    async def test_chat_uses_server_key_and_catalog_context(self):
-        with patch.dict(os.environ, {"GROQ_API_KEY": "server-secret", "GROQ_MODEL": "test-model"}), \
-             patch("bot.main.validate_telegram_init_data", return_value={"id": 7311}), \
-             patch("bot.main.get_products", return_value={"rose": {
-                 "name": "Rose Attar", "description": "Fresh floral", "is_available": True,
-             }}), \
-             patch("bot.main._groq_chat_completion", new=AsyncMock(return_value="Try Rose Attar.")) as completion:
-            response = await api_groq_chat(self._request())
-
-        payload = json.loads(response.text)
-        self.assertEqual(payload["answer"], "Try Rose Attar.")
-        self.assertEqual(completion.await_args.args[:2], ("server-secret", "test-model"))
-        self.assertIn("Rose Attar", completion.await_args.args[2][0]["content"])
-
-    async def test_chat_requires_telegram_authentication(self):
-        with patch("bot.main.validate_telegram_init_data", side_effect=InvalidInitData("bad")):
-            response = await api_groq_chat(self._request())
-        self.assertEqual(response.status, 401)
-
-    async def test_chat_reports_missing_key_without_calling_groq(self):
-        with patch.dict(os.environ, {"GROQ_API_KEY": ""}), \
-             patch("bot.main.validate_telegram_init_data", return_value={"id": 7311}), \
-             patch("bot.main._groq_chat_completion", new=AsyncMock()) as completion:
-            response = await api_groq_chat(self._request())
-        self.assertEqual(response.status, 503)
-        completion.assert_not_awaited()
-
-    async def test_chat_timeout_returns_controlled_error(self):
-        with patch.dict(os.environ, {"GROQ_API_KEY": "server-secret"}), \
-             patch("bot.main.validate_telegram_init_data", return_value={"id": 7311}), \
-             patch("bot.main.get_products", return_value={}), \
-             patch("bot.main._groq_chat_completion", new=AsyncMock(side_effect=asyncio.TimeoutError)):
-            response = await api_groq_chat(self._request())
-        self.assertEqual(response.status, 502)
-        self.assertEqual(json.loads(response.text)["error"], "chat_failed")
 
 
 class MiniAppProfileRegistrationTests(unittest.IsolatedAsyncioTestCase):

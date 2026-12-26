@@ -484,14 +484,14 @@ def get_products(
     database_path.parent.mkdir(parents=True, exist_ok=True)
     with closing(sqlite3.connect(database_path)) as connection, connection:
         ensure_schema(connection)
-        query = "SELECT product_id, name, price, prices_json, gender, description, photo_file_id, is_available, created_at, created_by FROM products WHERE tenant_id = ?"
+        query = "SELECT product_id, name, price, prices_json, gender, description, photo_file_id, is_available FROM products WHERE tenant_id = ?"
         if active_only:
             query += " AND is_active = 1"
         if available_only:
             query += " AND is_available = 1"
         rows = connection.execute(query + " ORDER BY created_at, product_id", (TENANT_ID,))
         products = {
-            str(row[0]): {"name": str(row[1]), "price": int(row[2]), "prices": _decode_prices(str(row[3]), int(row[2])), "gender": str(row[4]) or None, "description": str(row[5]), "photo_file_id": str(row[6]), "is_available": bool(row[7]), "created_at": str(row[8]), "is_admin_added": row[9] is not None}
+            str(row[0]): {"name": str(row[1]), "price": int(row[2]), "prices": _decode_prices(str(row[3]), int(row[2])), "gender": str(row[4]) or None, "description": str(row[5]), "photo_file_id": str(row[6]), "is_available": bool(row[7])}
             for row in rows
         }
         with _PRODUCT_CACHE_LOCK:
