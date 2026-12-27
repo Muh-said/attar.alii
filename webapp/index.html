@@ -8,10 +8,10 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/assets/styles.css?v=attar-ui-10">
+    <link rel="stylesheet" href="/assets/styles.css?v=attar-ui-11">
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
-    <script src="/assets/locales.js?v=attar-ui-10"></script>
-    <script src="/assets/app.js?v=attar-ui-10" defer></script>
+    <script src="/assets/locales.js?v=attar-ui-11"></script>
+    <script src="/assets/app.js?v=attar-ui-11" defer></script>
   </head>
   <body>
     <main class="page-shell">
@@ -230,6 +230,29 @@
       <span class="cart-label" data-i18n="cart">Savat</span><span class="cart-count" id="cart-count">0</span>
       <span class="cart-total" id="cart-total">0 so‘m</span><span class="cart-arrow" aria-hidden="true">→</span>
     </button>
+
+    <button class="chat-trigger" id="chat-trigger" type="button" aria-label="Atir bo‘yicha maslahat" data-i18n-aria="chatOpen" aria-expanded="false" aria-controls="chat-widget">
+      <span class="chat-trigger-mark" aria-hidden="true">✦</span><span data-i18n="chatOpen">Atir bo‘yicha maslahat</span>
+    </button>
+
+    <section class="chat-widget" id="chat-widget" role="dialog" aria-modal="false" aria-labelledby="chat-title" hidden>
+      <header class="chat-header">
+        <div><p class="eyebrow" data-i18n="chatEyebrow">ATTAR ALII · MASLAHAT</p><h2 id="chat-title" data-i18n="chatTitle">Ifor tanlash</h2></div>
+        <button class="close-button" id="chat-close" type="button" aria-label="Yopish" data-i18n-aria="close">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </header>
+      <div class="chat-messages" id="chat-messages" role="log" aria-live="polite" aria-relevant="additions text">
+        <p class="chat-intro" data-i18n="chatIntro">Nimani qidirayotganingizni yozing.</p>
+      </div>
+      <p class="chat-error" id="chat-error" role="alert" hidden></p>
+      <a class="chat-fallback" id="chat-fallback" href="https://t.me/attarali_bot" target="_blank" rel="noopener noreferrer" data-i18n="chatFallback">Telegram bot orqali yozish</a>
+      <form class="chat-form" id="chat-form">
+        <label class="visually-hidden" for="chat-input" data-i18n="chatInputLabel">Xabar</label>
+        <textarea id="chat-input" name="message" rows="2" maxlength="500" placeholder="Savolingizni yozing" data-i18n-placeholder="chatPlaceholder" required></textarea>
+        <button class="submit-order" id="chat-send" type="submit"><span data-i18n="chatSend">Yuborish</span></button>
+      </form>
+    </section>
 
     <div class="overlay" id="nabor-overlay" hidden>
       <section class="checkout-sheet nabor-sheet" role="dialog" aria-modal="true" aria-labelledby="nabor-modal-title">

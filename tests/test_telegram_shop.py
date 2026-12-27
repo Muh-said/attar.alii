@@ -24,6 +24,7 @@ from bot.greetings import build_greeting_message, greeting_period
 from bot.geocoding import reverse_geocode
 from bot.keyboards import main_menu_keyboard
 from bot.main import InvalidInitData, api_admin_analytics, api_admin_create_product, api_admin_delete_product, api_admin_send_view_report, api_admin_update_product, api_admin_users, api_config, api_create_order, api_new_products, api_product_image, api_products, api_record_product_views, import_channel_product_message, import_forwarded_channel_product, normalize_phone, save_and_notify_order, show_menu, validate_telegram_init_data, version_webapp_url
+from bot.main import _CHAT_REQUESTS, api_chat
 from bot.main import api_admin_assign_order, api_admin_orders, api_customer_language, api_customer_order, api_customer_orders, api_courier_claim, api_courier_location, api_courier_orders, api_courier_status
 from bot.main import RegistrationState
 from bot.notifications import notify_admin
@@ -490,6 +491,66 @@ class WebProductApiTests(unittest.IsolatedAsyncioTestCase):
 
         product = next(item for item in json.loads(response.text)["products"] if item["id"] == product_id)
         self.assertFalse(product["is_available"])
+
+
+class ChatApiTests(unittest.IsolatedAsyncioTestCase):
+    async def test_chat_rejects_unauthenticated_and_oversized_requests(self):
+        with TemporaryDirectory() as temp_dir:
+            database_path = Path(temp_dir) / "chat-validation.sqlite3"
+            telegram_id = 5502
+            link_customer_phone(database_path, telegram_id, "+998905502502")
+            token = "chat-validation-token"
+            unauthorized = SimpleNamespace(headers={}, json=AsyncMock(return_value={
+                "message": "Recommend an attar", "language": "en",
+            }))
+            oversized = SimpleNamespace(
+                headers={"X-Telegram-Init-Data": _signed_init_data(telegram_id, token)},
+                json=AsyncMock(return_value={"message": "x" * 501, "language": "en"}),
+            )
+
+            with patch("bot.main.DATABASE_PATH", database_path), patch("bot.main.BOT_TOKEN", token), patch.dict(os.environ, {"GROQ_API_KEY": "server-only-test-key"}), patch("bot.main._complete_groq_chat", new_callable=AsyncMock) as completion:
+                unauthorized_response = await api_chat(unauthorized)
+                oversized_response = await api_chat(oversized)
+
+        self.assertEqual(unauthorized_response.status, 401)
+        self.assertEqual(oversized_response.status, 400)
+        completion.assert_not_awaited()
+
+    async def test_chat_key_fallback_catalog_grounding_and_rate_limit(self):
+        with TemporaryDirectory() as temp_dir:
+            database_path = Path(temp_dir) / "chat-api.sqlite3"
+            telegram_id = 5501
+            link_customer_phone(database_path, telegram_id, "+998905501501")
+            create_product(database_path, "Verified attar", 180000, "Catalog description", "", 900)
+            token = "chat-api-test-token"
+            request = SimpleNamespace(
+                headers={"X-Telegram-Init-Data": _signed_init_data(telegram_id, token)},
+                json=AsyncMock(return_value={"message": "Recommend an attar", "language": "en"}),
+            )
+            _CHAT_REQUESTS.pop(telegram_id, None)
+
+            with patch("bot.main.DATABASE_PATH", database_path), patch("bot.main.BOT_TOKEN", token), patch.dict(os.environ, {"GROQ_API_KEY": ""}):
+                missing_key = await api_chat(request)
+            self.assertEqual(missing_key.status, 503)
+
+            with patch("bot.main.DATABASE_PATH", database_path), patch("bot.main.BOT_TOKEN", token), patch.dict(os.environ, {
+                "GROQ_API_KEY": "server-only-test-key", "GROQ_MODEL": "openai/gpt-oss-20b",
+            }), patch("bot.main._complete_groq_chat", new_callable=AsyncMock, return_value="Verified attar is available at 180000 UZS.") as completion:
+                responses = [await api_chat(request) for _ in range(5)]
+                limited = await api_chat(request)
+
+            try:
+                self.assertTrue(all(response.status == 200 for response in responses))
+                self.assertEqual(json.loads(responses[0].text)["reply"], "Verified attar is available at 180000 UZS.")
+                self.assertEqual(limited.status, 429)
+                self.assertEqual(completion.await_count, 5)
+                prompt = completion.await_args_list[0].args[1]
+                self.assertIn("Verified attar", prompt)
+                self.assertIn("Catalog description", prompt)
+                self.assertIn("180000", prompt)
+                self.assertNotIn("server-only-test-key", prompt)
+            finally:
+                _CHAT_REQUESTS.pop(telegram_id, None)
 
 
 class ProtectedOrderApiTests(unittest.IsolatedAsyncioTestCase):

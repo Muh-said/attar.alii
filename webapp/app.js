@@ -119,6 +119,14 @@ const adminProductImage = document.querySelector("#admin-product-image");
 const adminImageOptional = document.querySelector("#admin-image-optional");
 const adminFormError = document.querySelector("#admin-form-error");
 const adminSaveButton = document.querySelector("#admin-product-save");
+const chatTrigger = document.querySelector("#chat-trigger");
+const chatWidget = document.querySelector("#chat-widget");
+const chatClose = document.querySelector("#chat-close");
+const chatMessages = document.querySelector("#chat-messages");
+const chatError = document.querySelector("#chat-error");
+const chatForm = document.querySelector("#chat-form");
+const chatInput = document.querySelector("#chat-input");
+const chatSend = document.querySelector("#chat-send");
 const cart = loadCart();
 const nabors = loadNabors();
 const naborDraft = { paidIds: [], freeId: null, query: "" };
@@ -132,6 +140,7 @@ let heroImageIndex = -1;
 let isAdmin = false;
 let isCourier = false;
 let adminProducts = [];
+let chatSendInProgress = false;
 let customerOrderSummaries = [];
 let activeCustomerOrderId = "";
 let activeCustomerOrder = null;
@@ -284,6 +293,14 @@ document.addEventListener("click", (event) => {
 });
 document.addEventListener("keydown", (event) => {
   if (event.key !== "Escape") return;
+  if (!confirmationOverlay.hidden) {
+    closeOrderConfirmation();
+    return;
+  }
+  if (!chatWidget.hidden) {
+    closeChatWidget();
+    return;
+  }
   if (!productDetailOverlay.hidden) {
     closeProductDetail();
     return;
@@ -733,6 +750,85 @@ function setQuantity(id, size, quantity) {
   renderCart();
   telegramWebApp?.HapticFeedback?.impactOccurred?.("light");
 }
+
+function closeChatWidget() {
+  if (chatWidget.hidden) return;
+  chatWidget.hidden = true;
+  chatTrigger.setAttribute("aria-expanded", "false");
+  chatTrigger.focus();
+}
+
+function addChatMessage(role, text) {
+  const message = document.createElement("article");
+  message.className = `chat-message ${role}`;
+  const speaker = document.createElement("strong");
+  speaker.textContent = t(role === "user" ? "chatYou" : "chatAssistant");
+  const body = document.createElement("p");
+  body.textContent = text;
+  message.append(speaker, body);
+  chatMessages.append(message);
+  while (chatMessages.querySelectorAll(".chat-message").length > 40) {
+    chatMessages.querySelector(".chat-message")?.remove();
+  }
+  chatMessages.scrollTop = chatMessages.scrollHeight;
+}
+
+chatTrigger.addEventListener("click", () => {
+  const open = chatWidget.hidden;
+  chatWidget.hidden = !open;
+  chatTrigger.setAttribute("aria-expanded", String(open));
+  if (open) chatInput.focus();
+});
+chatClose.addEventListener("click", closeChatWidget);
+chatForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const message = chatInput.value.trim();
+  if (!message || chatSendInProgress) return;
+  addChatMessage("user", message);
+  chatInput.value = "";
+  chatError.hidden = true;
+  if (!telegramWebApp?.initData) {
+    chatError.textContent = t("chatUnavailable");
+    chatError.hidden = false;
+    return;
+  }
+  chatSendInProgress = true;
+  chatInput.disabled = true;
+  chatSend.disabled = true;
+  chatSend.querySelector("span").textContent = t("chatLoading");
+  const loadingMessage = document.createElement("p");
+  loadingMessage.className = "chat-loading";
+  loadingMessage.textContent = t("chatLoading");
+  chatMessages.append(loadingMessage);
+  chatMessages.scrollTop = chatMessages.scrollHeight;
+  try {
+    const response = await fetch("/api/chat", {
+      method: "POST",
+      headers: { ...adminHeaders(), "Content-Type": "application/json" },
+      body: JSON.stringify({ message, language: currentLocale }),
+    });
+    const result = await response.json();
+    loadingMessage.remove();
+    if (!response.ok || !result.ok || typeof result.reply !== "string") {
+      const errorKey = response.status === 429
+        ? "chatRateLimited"
+        : response.status === 503
+          ? "chatUnavailable" : "chatError";
+      throw new Error(t(errorKey));
+    }
+    addChatMessage("assistant", result.reply);
+  } catch (error) {
+    loadingMessage.remove();
+    chatError.textContent = error.message || t("chatError");
+    chatError.hidden = false;
+  } finally {
+    chatSendInProgress = false;
+    chatInput.disabled = false;
+    chatSend.disabled = false;
+    chatSend.querySelector("span").textContent = t("chatSend");
+    chatInput.focus();
+  }
+});
 
 function showToast(message) {
   const toast = document.querySelector("#toast");

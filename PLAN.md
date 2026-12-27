@@ -59,8 +59,8 @@
 
 ### Phase 4: AI Chatbot (Groq)
 
-- [ ] Add server-only configurable Groq integration, `.env.example` settings, rate limiting, catalog-grounded responses, localized loading/error states, and Telegram fallback.
-- [ ] Do not make external calls or expose a key during local verification. Test missing-key behavior, request validation, throttling, and backend response handling; commit.
+- [x] Add server-only configurable Groq integration, `.env.example` settings, rate limiting, catalog-grounded responses, localized loading/error states, and Telegram fallback.
+- [x] Do not make external calls or expose a key during local verification. Test missing-key behavior, request validation, throttling, and backend response handling; commit.
 
 ### Phase 5: Polish
 
@@ -78,4 +78,8 @@
 - Phase 3 browser fixtures verified customer order detail/handoff/map, courier phone and route links/status controls, admin courier assignment, no runtime exceptions, and zero horizontal overflow at all six target widths. Preview used signed-role fixture responses, not a live Telegram session.
 - Live location requires HTTPS, the courier to grant browser location permission, a foreground-capable browser session, and network access. Mobile operating systems may suspend geolocation in the background; the customer then sees the last fresh point for up to 90 seconds and status thereafter. The map uses OpenStreetMap's public embed; coordinates are shared only after the courier selects departure.
 - Phase 3 automated suite: 105 passed, 7 subtests passed; two existing collection warnings remain.
+- Phase 4 uses the Groq chat-completions API from the server only, with the supported production model `openai/gpt-oss-20b` as the configurable default. The official model page listed $0.17/1M input and $0.36/1M output tokens at implementation time; the account/key must have access and billing enabled before use. No provider request was made.
+- Phase 4 tests cover missing-key fallback, signed-user access, input length, model/cached catalog prompt contents, response rendering safety, and the five-requests-per-minute limit. Browser fixtures cover assistant reply, throttling, Telegram fallback, Escape, and six widths. A real Groq response remains unverified without the operator's key; the model prompt reduces but cannot eliminate hallucination risk.
+- `.env` was already ignored by `.gitignore`; `.env.example` now documents `GROQ_API_KEY` and `GROQ_MODEL` without a secret.
+- Phase 4 automated suite: 107 passed, 7 subtests passed; two existing collection warnings remain.
 - [ ] Report completed changes, exact checks, any unverified behavior, outstanding TODOs, and environment/setup steps.
