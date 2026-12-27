@@ -53,6 +53,7 @@ from bot.order_store import (
     create_product,
     deactivate_product,
     get_customer_by_telegram,
+    get_new_products,
     get_products,
     get_top_viewed_products,
     is_admin,
@@ -871,8 +872,7 @@ async def api_admin_send_view_report(request: web.Request) -> web.Response:
     return web.json_response({"ok": True})
 
 
-async def api_products(request: web.Request) -> web.Response:
-    products = get_products(DATABASE_PATH, available_only=False)
+def serialize_products(products: dict[str, dict[str, object]]) -> list[dict[str, object]]:
     response_products: list[dict[str, object]] = []
     for product_id, product in products.items():
         photo = str(product.get("photo_file_id", ""))
@@ -890,8 +890,21 @@ async def api_products(request: web.Request) -> web.Response:
             "image": image,
             "is_available": bool(product.get("is_available", True)),
         })
+    return response_products
+
+
+async def api_products(request: web.Request) -> web.Response:
+    products = get_products(DATABASE_PATH, available_only=False)
     return web.json_response(
-        {"products": response_products},
+        {"products": serialize_products(products)},
+        headers={"Cache-Control": "public, max-age=30"},
+    )
+
+
+async def api_new_products(request: web.Request) -> web.Response:
+    products = get_new_products(DATABASE_PATH)
+    return web.json_response(
+        {"products": serialize_products(products)},
         headers={"Cache-Control": "public, max-age=30"},
     )
 
@@ -1020,6 +1033,7 @@ async def main() -> None:
     app.router.add_get("/health", health)
     app.router.add_get("/api/config", api_config)
     app.router.add_get("/api/products", api_products)
+    app.router.add_get("/api/products/new", api_new_products)
     app.router.add_post("/api/product-views", api_record_product_views)
     app.router.add_post("/api/admin/products", api_admin_create_product)
     app.router.add_put("/api/admin/products/{product_id}", api_admin_update_product)

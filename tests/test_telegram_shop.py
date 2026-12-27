@@ -3,6 +3,7 @@ import hmac
 from io import BytesIO
 import json
 import os
+import sqlite3
 import time
 import unittest
 from datetime import datetime
@@ -22,7 +23,7 @@ from bot.business_hours import closed_message
 from bot.greetings import build_greeting_message, greeting_period
 from bot.geocoding import reverse_geocode
 from bot.keyboards import main_menu_keyboard
-from bot.main import InvalidInitData, api_admin_analytics, api_admin_create_product, api_admin_delete_product, api_admin_send_view_report, api_admin_update_product, api_admin_users, api_config, api_create_order, api_product_image, api_products, api_record_product_views, import_channel_product_message, import_forwarded_channel_product, normalize_phone, save_and_notify_order, show_menu, validate_telegram_init_data, version_webapp_url
+from bot.main import InvalidInitData, api_admin_analytics, api_admin_create_product, api_admin_delete_product, api_admin_send_view_report, api_admin_update_product, api_admin_users, api_config, api_create_order, api_new_products, api_product_image, api_products, api_record_product_views, import_channel_product_message, import_forwarded_channel_product, normalize_phone, save_and_notify_order, show_menu, validate_telegram_init_data, version_webapp_url
 from bot.main import RegistrationState
 from bot.notifications import notify_admin
 from bot.orders import build_order, format_delivery_address
@@ -429,6 +430,30 @@ class AdminNotificationTests(unittest.IsolatedAsyncioTestCase):
 
 
 class WebProductApiTests(unittest.IsolatedAsyncioTestCase):
+    async def test_new_products_are_server_filtered_for_60_days_and_remain_in_catalog(self):
+        with TemporaryDirectory() as temp_dir:
+            database_path = Path(temp_dir) / "new-products.sqlite3"
+            catalog_id = next(iter(PRODUCTS))
+            recent_id = create_product(database_path, "Recent perfume", 21000, "Fresh", "", 9001)
+            expired_id = create_product(database_path, "Expired perfume", 22000, "Woody", "", 9001)
+            with sqlite3.connect(database_path) as connection:
+                connection.execute(
+                    "UPDATE products SET created_at = datetime('now', '-61 days') WHERE product_id = ?",
+                    (expired_id,),
+                )
+            connection.close()
+
+            with patch("bot.main.DATABASE_PATH", database_path):
+                new_response = await api_new_products(SimpleNamespace(headers={}))
+                catalog_response = await api_products(SimpleNamespace(headers={}))
+
+        new_ids = {product["id"] for product in json.loads(new_response.text)["products"]}
+        catalog_ids = {product["id"] for product in json.loads(catalog_response.text)["products"]}
+        self.assertIn(recent_id, new_ids)
+        self.assertNotIn(expired_id, new_ids)
+        self.assertNotIn(catalog_id, new_ids)
+        self.assertIn(expired_id, catalog_ids)
+
     async def test_admin_product_is_exposed_and_telegram_photo_is_proxied(self):
         with TemporaryDirectory() as temp_dir:
             database_path = Path(temp_dir) / "products.sqlite3"

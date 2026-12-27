@@ -8,10 +8,10 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/assets/styles.css?v=attar-ui-8">
+    <link rel="stylesheet" href="/assets/styles.css?v=attar-ui-9">
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
-    <script src="/assets/locales.js?v=attar-ui-8"></script>
-    <script src="/assets/app.js?v=attar-ui-8" defer></script>
+    <script src="/assets/locales.js?v=attar-ui-9"></script>
+    <script src="/assets/app.js?v=attar-ui-9" defer></script>
   </head>
   <body>
     <main class="page-shell">
@@ -46,6 +46,12 @@
           </div>
         </div>
       </header>
+
+      <nav class="site-nav" aria-label="Asosiy menyu" data-i18n-aria="siteNav">
+        <a href="#top" data-i18n="navHome">Bosh sahifa</a>
+        <a href="#new-products" data-i18n="navNew">Yangi</a>
+        <a href="#contact" data-i18n="navContact">Aloqa</a>
+      </nav>
 
       <section class="hero" id="top" aria-labelledby="hero-title">
         <img class="hero-art" id="hero-art" data-product-id="clive-christian-inox" src="/assets/products/14.jpg" alt="Clive Christian INOX perfume" fetchpriority="high">
@@ -89,6 +95,15 @@
           <button class="category" type="button" data-gender="unisex" data-i18n="unisex">Uniseks</button>
         </nav>
         <div class="product-grid" id="product-grid" aria-live="polite"></div>
+      </section>
+
+      <section class="new-section" id="new-products" aria-labelledby="new-products-title">
+        <div class="section-heading">
+          <div><p class="eyebrow" data-i18n="newEyebrow">YANGI KELGANLAR</p><h2 id="new-products-title" data-i18n="newTitle">Yangi atirlar</h2></div>
+        </div>
+        <p class="section-description" data-i18n="newSubtitle">So‘nggi qo‘shilgan atirlar.</p>
+        <p class="new-products-status" id="new-products-status" role="status" aria-live="polite" data-i18n="newLoading">Yuklanmoqda…</p>
+        <div class="product-grid" id="new-product-grid" aria-live="polite"></div>
       </section>
 
       <div class="overlay product-detail-overlay" id="product-detail-overlay" hidden>
@@ -166,7 +181,22 @@
         </section>
       </section>
 
-      <footer class="footer"><span>Attar Alii.</span><span data-i18n="footer">Extra original parfum</span></footer>
+      <footer class="footer" id="contact">
+        <div class="footer-brand"><span>Attar Alii.</span><span data-i18n="footer">Extra original parfum</span></div>
+        <section class="footer-contact" aria-labelledby="contact-title">
+          <h2 id="contact-title" data-i18n="contactTitle">Aloqa</h2>
+          <a href="tel:+998931995910"><span data-i18n="contactPhone">Qo‘ng‘iroq qilish</span><strong>+998 93 199 59 10</strong></a>
+          <a href="https://www.instagram.com/attar_alii_uz/" target="_blank" rel="noopener noreferrer">Instagram</a>
+          <a href="https://t.me/Attar_sh_uz" target="_blank" rel="noopener noreferrer">Telegram</a>
+          <a href="https://t.me/attarali_bot" target="_blank" rel="noopener noreferrer" data-i18n="telegramBot">Telegram bot</a>
+        </section>
+        <section class="footer-social" aria-labelledby="social-title">
+          <h2 id="social-title" data-i18n="socialTitle">Ijtimoiy tarmoqlar</h2>
+          <a href="https://www.instagram.com/attar_alii_uz/" target="_blank" rel="noopener noreferrer">Instagram</a>
+          <a href="https://t.me/Attar_sh_uz" target="_blank" rel="noopener noreferrer">Telegram</a>
+          <a href="https://t.me/attarali_bot" target="_blank" rel="noopener noreferrer" data-i18n="telegramBot">Telegram bot</a>
+        </section>
+      </footer>
     </main>
 
     <button class="cart-bar" id="cart-bar" type="button" aria-label="Savatni ochish" data-i18n-aria="openCart" hidden>

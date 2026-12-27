@@ -20,6 +20,7 @@
 - The referenced files `Screenshot 2026-12-27 004443.png`, `Screenshot 2026-12-27 012957.png`, `Screenshot 2026-12-27 013307.png`, `Screenshot 2026-12-27 011055.png`, and `Pasted Image` were not found in the workspace or supplied project. Audit those areas from the live implementation and the written requirements.
 - **TODO: business address and working hours.** Keep these visibly marked in this plan and do not display fabricated details.
 - **TODO: product scent notes, longevity, season, occasion, and fixed set contents.** Show only data actually present in the catalog; do not make up product claims.
+- **TODO: verified translations for product descriptions and any localized catalog fields.** The current product record stores one admin-entered name/description; do not machine-invent translations or perfume claims.
 - Live courier tracking requires HTTPS and the courier's continuing browser location permission. It can stop when the browser is suspended, permission is revoked, connectivity is lost, or the order is delivered; show status as fallback and stop sharing at delivery.
 - Groq requires an operator-supplied key and may incur usage charges depending on account/terms. Never call it from the browser; leave the feature unavailable until configured.
 
@@ -44,10 +45,10 @@
 
 ### Phase 2: Languages and Navigation
 
-- [ ] Add translated Home, New, and Contact navigation plus the supplied contact/social links.
-- [ ] Localize new UI, form errors, order status and dynamic section labels in all supported locales.
-- [ ] Add a server-calculated 60-day New section while retaining products in the main catalog.
-- [ ] Leave address and working hours marked TODO; test API/UI and commit.
+- [x] Add translated Home, New, and Contact navigation plus the supplied contact/social links.
+- [x] Localize new navigation, contact, and New-section loading/empty/error UI in all supported locales; existing checkout copy remains localized.
+- [x] Add a server-calculated 60-day New section while retaining products in the main catalog.
+- [x] Leave address and working hours marked TODO; test API/UI and commit.
 
 ### Phase 3: Orders and Courier
 
@@ -71,4 +72,6 @@
 
 - Phase 1 browser sweep passed at all six requested viewport widths with zero horizontal document overflow. Product actions measured 44px high, primary controls use an 8px radius, and the set banner image box matches the source image's 0.75 aspect ratio. The dynamic set-detail list was exercised with five selected products.
 - Phase 1 automated suite: 100 passed, 7 subtests passed; two existing pytest collection warnings remain. Browser preview used mock API responses and did not connect to Telegram.
+- Phase 2 API coverage proves only recent admin-created products appear in New, while expired and bundled-catalog products remain out of New and expired products stay in the catalog. Browser checks passed at five locales and all six target widths; navigation, supplied phone/social URLs, Contact anchor, and locale persistence were verified.
+- Phase 2 automated suite: 101 passed, 7 subtests passed; the same two existing collection warnings remain. New section dates are filtered with SQLite server time, not the browser clock.
 - [ ] Report completed changes, exact checks, any unverified behavior, outstanding TODOs, and environment/setup steps.

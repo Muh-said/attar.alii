@@ -484,19 +484,35 @@ def get_products(
     database_path.parent.mkdir(parents=True, exist_ok=True)
     with closing(sqlite3.connect(database_path)) as connection, connection:
         ensure_schema(connection)
-        query = "SELECT product_id, name, price, prices_json, gender, description, photo_file_id, is_available FROM products WHERE tenant_id = ?"
+        query = "SELECT product_id, name, price, prices_json, gender, description, photo_file_id, is_available, created_by, created_at FROM products WHERE tenant_id = ?"
         if active_only:
             query += " AND is_active = 1"
         if available_only:
             query += " AND is_available = 1"
         rows = connection.execute(query + " ORDER BY created_at, product_id", (TENANT_ID,))
         products = {
-            str(row[0]): {"name": str(row[1]), "price": int(row[2]), "prices": _decode_prices(str(row[3]), int(row[2])), "gender": str(row[4]) or None, "description": str(row[5]), "photo_file_id": str(row[6]), "is_available": bool(row[7])}
+            str(row[0]): {"name": str(row[1]), "price": int(row[2]), "prices": _decode_prices(str(row[3]), int(row[2])), "gender": str(row[4]) or None, "description": str(row[5]), "photo_file_id": str(row[6]), "is_available": bool(row[7]), "created_by": int(row[8]) if row[8] is not None else None, "created_at": str(row[9])}
             for row in rows
         }
         with _PRODUCT_CACHE_LOCK:
             _PRODUCT_CACHE[cache_key] = {product_id: dict(product) for product_id, product in products.items()}
         return {product_id: dict(product) for product_id, product in products.items()}
+
+
+def get_new_products(database_path: Path) -> dict[str, dict[str, object]]:
+    database_path.parent.mkdir(parents=True, exist_ok=True)
+    with closing(sqlite3.connect(database_path)) as connection, connection:
+        ensure_schema(connection)
+        rows = connection.execute(
+            """SELECT product_id FROM products
+               WHERE tenant_id = ? AND is_active = 1 AND created_by IS NOT NULL
+                 AND created_at >= datetime('now', '-60 days')
+               ORDER BY created_at DESC, product_id""",
+            (TENANT_ID,),
+        )
+        new_ids = {str(row[0]) for row in rows}
+    products = get_products(database_path, available_only=False)
+    return {product_id: product for product_id, product in products.items() if product_id in new_ids}
 
 
 def record_product_views(
