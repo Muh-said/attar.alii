@@ -66,6 +66,7 @@ const productDetailPrice = document.querySelector("#product-detail-price");
 const productDetailAdd = document.querySelector("#product-detail-add");
 const naborOverlay = document.querySelector("#nabor-overlay");
 const naborSlots = document.querySelector("#nabor-slots");
+const naborSelectedProducts = document.querySelector("#nabor-selected-products");
 const naborGrid = document.querySelector("#nabor-grid");
 const naborStatus = document.querySelector("#nabor-status");
 const naborTotalEl = document.querySelector("#nabor-total");
@@ -781,6 +782,24 @@ function renderNaborModal() {
       : `<div class="nabor-slot free"><span>${escapeHtml(t("naborSlotFree"))}</span><small>0</small></div>`,
   );
   naborSlots.innerHTML = slotHtml.join("");
+
+  const selectedProducts = [
+    ...naborDraft.paidIds.map((id) => ({
+      product: tenMlProducts.find((item) => item.id === id),
+      isFree: false,
+    })),
+    ...(freeProduct ? [{ product: freeProduct, isFree: true }] : []),
+  ].filter((item) => item.product);
+  naborSelectedProducts.hidden = selectedProducts.length === 0;
+  naborSelectedProducts.innerHTML = selectedProducts.map(({ product, isFree }) => `
+    <article class="nabor-selected-item">
+      <img src="${escapeHtml(product.image)}" alt="${escapeHtml(product.name)}" loading="lazy">
+      <div class="nabor-selected-copy">
+        <h3>${escapeHtml(product.name)}</h3>
+        ${product.description ? `<p>${escapeHtml(product.description)}</p>` : ""}
+      </div>
+      <span class="nabor-selected-price">10 ml · ${isFree ? escapeHtml(t("naborFreeBadge")) : escapeHtml(money(product.prices["10"]))}</span>
+    </article>`).join("");
 
   const query = naborDraft.query.toLocaleLowerCase();
   const visible = tenMlProducts.filter((product) => product.name.toLocaleLowerCase().includes(query));
