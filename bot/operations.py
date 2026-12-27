@@ -15,6 +15,7 @@ from bot.orders import format_price
 from bot.order_store import (
     add_courier,
     claim_delivery_order,
+    get_customer_by_telegram,
     get_delivery_order,
     is_admin,
     is_courier,
@@ -29,8 +30,35 @@ router = Router()
 logger = logging.getLogger("attar_bot.operations")
 STATUS_LABELS = {
     "new": "Yangi", "confirmed": "Qabul qilindi", "preparing": "Tayyorlanmoqda",
-    "ready": "Tayyor", "on_the_way": "Yo'lda", "delivered": "Yetkazildi",
+    "ready": "Tayyor", "handed_to_courier": "Kuryerga topshirilmoqda",
+    "on_the_way": "Yo'lda", "delivered": "Yetkazildi",
     "cancelled": "Bekor qilindi",
+}
+CUSTOMER_STATUS_MESSAGES = {
+    "uz": {
+        "confirmed": "Buyurtmangiz qabul qilindi.",
+        "handed_to_courier": "Buyurtmangiz tayyorlanmoqda va kuryerimizga topshirilmoqda.",
+        "on_the_way": "Kuryerimiz yo'lga chiqdi.", "delivered": "Buyurtmangiz yetkazildi.",
+        "cancelled": "Buyurtmangiz bekor qilindi.",
+    },
+    "ru": {
+        "confirmed": "Ваш заказ принят.",
+        "handed_to_courier": "Ваш заказ готовится и передаётся нашему курьеру.",
+        "on_the_way": "Наш курьер выехал.", "delivered": "Заказ доставлен.",
+        "cancelled": "Ваш заказ отменён.",
+    },
+    "en": {
+        "confirmed": "Your order has been accepted.",
+        "handed_to_courier": "Your order is being prepared and handed to our courier.",
+        "on_the_way": "Our courier has departed.", "delivered": "Your order has been delivered.",
+        "cancelled": "Your order has been cancelled.",
+    },
+    "zh": {
+        "confirmed": "您的订单已接收。",
+        "handed_to_courier": "您的订单正在准备并交给我们的配送员。",
+        "on_the_way": "配送员已出发。", "delivered": "您的订单已送达。",
+        "cancelled": "您的订单已取消。",
+    },
 }
 
 
@@ -93,24 +121,47 @@ def _courier_order_keyboard(order: dict[str, Any]) -> InlineKeyboardMarkup:
                 text="Yo'nalish", url=f"https://www.google.com/maps/dir/?api=1&destination={quote(coordinates)}"
             ),
         ])
-    rows.append([
-        InlineKeyboardButton(text="Yo'ldaman", callback_data=f"ops:courier:status:{order_id}:on_the_way"),
-        InlineKeyboardButton(text="Yetkazildi", callback_data=f"ops:courier:status:{order_id}:delivered"),
-    ])
+    status = str(order.get("status", ""))
+    if status == "handed_to_courier":
+        rows.append([InlineKeyboardButton(
+            text="Yo'ldaman", callback_data=f"ops:courier:status:{order_id}:on_the_way"
+        )])
+    elif status == "on_the_way":
+        rows.append([InlineKeyboardButton(
+            text="Yetkazildi", callback_data=f"ops:courier:status:{order_id}:delivered"
+        )])
+    else:
+        rows.append([InlineKeyboardButton(
+            text="Kuryerga topshirilmoqda",
+            callback_data=f"ops:courier:status:{order_id}:handed_to_courier",
+        )])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-async def _notify_customer(bot: Bot, order: dict[str, Any], status: str) -> None:
+async def _notify_customer(
+    bot: Bot, order: dict[str, Any], status: str, database_path: Path
+) -> None:
     customer_id = order.get("customer_telegram_id")
     if not isinstance(customer_id, int):
         return
+    profile = get_customer_by_telegram(database_path, customer_id)
+    language = str(profile.get("language", "uz")) if profile else "uz"
+    message = CUSTOMER_STATUS_MESSAGES.get(language, CUSTOMER_STATUS_MESSAGES["uz"]).get(
+        status, STATUS_LABELS.get(status, status)
+    )
     try:
         await bot.send_message(
             customer_id,
-            f"Buyurtma #{order['order_id']} holati: {STATUS_LABELS.get(status, status)}.",
+            f"#{order['order_id']}: {message}",
         )
     except Exception:
         logger.exception("Buyurtma holati mijozga yetkazilmadi (#%s)", order.get("order_id"))
+
+
+async def notify_customer_order_status(
+    bot: Bot, order: dict[str, Any], status: str, database_path: Path
+) -> None:
+    await _notify_customer(bot, order, status, database_path)
 
 
 async def _show_courier_order(
@@ -234,7 +285,7 @@ async def claim_order(callback: CallbackQuery, bot: Bot, database_path: Path) ->
     if order and order["status"] == "new":
         changed = transition_order_status(database_path, order_id, "confirmed")
         if changed:
-            await _notify_customer(bot, changed, "confirmed")
+            await _notify_customer(bot, changed, "confirmed", database_path)
     await callback.answer("Buyurtma sizga biriktirildi.")
     if order and isinstance(callback.message, Message):
         updated = get_delivery_order(database_path, order_id) or order
@@ -286,7 +337,7 @@ async def courier_update_status(callback: CallbackQuery, bot: Bot, database_path
     if changed is None:
         await callback.answer("Bu holatga o'tish mumkin emas yoki holat allaqachon yangilangan.", show_alert=True)
         return
-    await _notify_customer(bot, changed, status)
+    await _notify_customer(bot, changed, status, database_path)
     await callback.answer("Holat yangilandi.")
     if isinstance(callback.message, Message):
         updated = get_delivery_order(database_path, order_id) or order
@@ -303,7 +354,7 @@ async def admin_update_order_status(callback: CallbackQuery, bot: Bot, database_
     if changed is None:
         await callback.answer("Bu status o'zgarishi allaqachon bajarilgan yoki ruxsat etilmagan.")
         return
-    await _notify_customer(bot, changed, status)
+    await _notify_customer(bot, changed, status, database_path)
     await callback.answer("Buyurtma holati yangilandi.")
     if isinstance(callback.message, Message):
         order = get_delivery_order(database_path, order_id)

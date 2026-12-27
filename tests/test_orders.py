@@ -392,7 +392,45 @@ class OrderStoreTests(unittest.TestCase):
         self.assertEqual(len(list_courier_delivery_orders(self.database_path, 808)), 1)
         self.assertEqual(transition_order_status(self.database_path, order_id, "confirmed")["status"], "confirmed")
         self.assertEqual(transition_order_status(self.database_path, order_id, "preparing")["status"], "preparing")
-        self.assertIsNone(transition_order_status(self.database_path, order_id, "preparing"))
+        self.assertEqual(transition_order_status(self.database_path, order_id, "ready")["status"], "ready")
+        self.assertIsNone(transition_order_status(self.database_path, order_id, "delivered"))
+        self.assertEqual(transition_order_status(self.database_path, order_id, "handed_to_courier")["status"], "handed_to_courier")
+        self.assertEqual(transition_order_status(self.database_path, order_id, "on_the_way")["status"], "on_the_way")
+        self.assertEqual(transition_order_status(self.database_path, order_id, "delivered")["status"], "delivered")
+
+    def test_delivery_handover_and_live_location_are_owner_and_courier_scoped(self):
+        from bot.order_store import record_courier_location
+
+        profile = link_customer_phone(self.database_path, 717, "+998907170717")
+        other_profile = link_customer_phone(self.database_path, 718, "+998907180718")
+        delivery = build_order({
+            "items": [{"id": "gaba", "quantity": 1}], "name": "Ali",
+            "phone": "+998907170717", "fulfillment": "delivery",
+            "address": "Tashkent, 17/7", "note": "Call on arrival", "lat": 41.3, "lng": 69.2,
+        })
+        order_id = save_order(delivery, 717, "ali", self.database_path, user_id=int(profile["id"]))
+        add_courier(self.database_path, "818", 900)
+        add_courier(self.database_path, "819", 900)
+        self.assertTrue(claim_delivery_order(self.database_path, order_id, 818))
+        self.assertEqual(transition_order_status(self.database_path, order_id, "confirmed")["status"], "confirmed")
+        self.assertIsNone(transition_order_status(self.database_path, order_id, "on_the_way"))
+        self.assertEqual(transition_order_status(self.database_path, order_id, "handed_to_courier")["status"], "handed_to_courier")
+        self.assertEqual(transition_order_status(self.database_path, order_id, "on_the_way")["status"], "on_the_way")
+        self.assertFalse(record_courier_location(self.database_path, order_id, 819, 41.3, 69.2))
+        self.assertTrue(record_courier_location(self.database_path, order_id, 818, 41.3, 69.2))
+        self.assertFalse(record_courier_location(self.database_path, order_id, 818, 91, 69.2))
+        self.assertEqual(get_customer_order(self.database_path, int(profile["id"]), order_id)["courier_lat"], 41.3)
+        self.assertIsNone(get_customer_order(self.database_path, int(other_profile["id"]), order_id))
+        connection = sqlite3.connect(self.database_path)
+        connection.execute(
+            "UPDATE courier_locations SET updated_at = datetime('now', '-2 minutes') WHERE order_id = ?",
+            (order_id,),
+        )
+        connection.commit()
+        connection.close()
+        self.assertIsNone(get_customer_order(self.database_path, int(profile["id"]), order_id)["courier_lat"])
+        self.assertEqual(transition_order_status(self.database_path, order_id, "delivered")["status"], "delivered")
+        self.assertIsNone(get_customer_order(self.database_path, int(profile["id"]), order_id)["courier_lat"])
 
     def test_telegram_payment_checks_owner_amount_and_charge_idempotency(self):
         profile = link_customer_phone(self.database_path, 909, "+998909090909")

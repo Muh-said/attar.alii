@@ -8,10 +8,10 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/assets/styles.css?v=attar-ui-9">
+    <link rel="stylesheet" href="/assets/styles.css?v=attar-ui-10">
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
-    <script src="/assets/locales.js?v=attar-ui-9"></script>
-    <script src="/assets/app.js?v=attar-ui-9" defer></script>
+    <script src="/assets/locales.js?v=attar-ui-10"></script>
+    <script src="/assets/app.js?v=attar-ui-10" defer></script>
   </head>
   <body>
     <main class="page-shell">
@@ -106,6 +106,27 @@
         <div class="product-grid" id="new-product-grid" aria-live="polite"></div>
       </section>
 
+      <section class="customer-orders" id="customer-orders" aria-labelledby="customer-orders-title" hidden>
+        <header class="section-heading">
+          <div><p class="eyebrow" data-i18n="ordersEyebrow">BUYURTMALAR</p><h2 id="customer-orders-title" data-i18n="ordersTitle">Buyurtmalarim</h2></div>
+          <button class="admin-secondary-button" id="customer-orders-refresh" type="button" data-i18n="ordersRefresh">Yangilash</button>
+        </header>
+        <p class="orders-feedback" id="customer-orders-feedback" role="status" aria-live="polite"></p>
+        <div class="customer-orders-layout">
+          <div class="customer-order-list" id="customer-order-list"></div>
+          <article class="customer-order-detail" id="customer-order-detail" aria-live="polite"></article>
+        </div>
+      </section>
+
+      <section class="courier-panel" id="courier-panel" aria-labelledby="courier-title" hidden>
+        <header class="section-heading">
+          <div><p class="eyebrow">ATTAR ALII · COURIER</p><h2 id="courier-title" data-i18n="courierTitle">Kuryer buyurtmalari</h2></div>
+          <button class="admin-secondary-button" id="courier-refresh" type="button" data-i18n="courierRefresh">Yangilash</button>
+        </header>
+        <p class="courier-feedback" id="courier-feedback" role="status" aria-live="polite"></p>
+        <div class="courier-order-list" id="courier-order-list"></div>
+      </section>
+
       <div class="overlay product-detail-overlay" id="product-detail-overlay" hidden>
         <section class="checkout-sheet product-detail-sheet" role="dialog" aria-modal="true" aria-labelledby="product-detail-title">
           <div class="sheet-grip" aria-hidden="true"></div>
@@ -152,6 +173,7 @@
           <button class="admin-tab active" type="button" data-admin-tab="products">Mahsulotlar</button>
           <button class="admin-tab" type="button" data-admin-tab="popular">Ko‘p ko‘rilgan</button>
           <button class="admin-tab" type="button" data-admin-tab="users">Mijozlar</button>
+          <button class="admin-tab" type="button" data-admin-tab="orders" data-i18n="adminDeliveryOrders">Yetkazmalar</button>
         </nav>
         <section class="admin-view" id="admin-view-products">
           <p class="admin-feedback" id="admin-feedback" role="status" aria-live="polite"></p>
@@ -179,10 +201,14 @@
             <button class="admin-secondary-button" id="admin-users-next" type="button" disabled>→</button>
           </div>
         </section>
+        <section class="admin-view" id="admin-view-orders" hidden>
+          <p class="admin-feedback" id="admin-orders-feedback" role="status" aria-live="polite"></p>
+          <div class="admin-order-list" id="admin-order-list"></div>
+        </section>
       </section>
 
       <footer class="footer" id="contact">
-        <div class="footer-brand"><span>Attar Alii.</span><span data-i18n="footer">Extra original parfum</span></div>
+        <div class="footer-brand"><span>Attar Alii.</span><span data-i18n="footer">Extra original parfum</span><button class="orders-trigger" id="customer-orders-trigger" type="button" data-i18n="myOrders" hidden>Buyurtmalarim</button></div>
         <section class="footer-contact" aria-labelledby="contact-title">
           <h2 id="contact-title" data-i18n="contactTitle">Aloqa</h2>
           <a href="tel:+998931995910"><span data-i18n="contactPhone">Qo‘ng‘iroq qilish</span><strong>+998 93 199 59 10</strong></a>
@@ -232,6 +258,24 @@
           <button class="submit-order nabor-add-btn" id="nabor-add-btn" type="button" disabled>
             <span data-i18n="naborAddToCart">Naborni savatga qo‘shish</span>
           </button>
+        </div>
+      </section>
+    </div>
+
+    <div class="overlay confirmation-overlay" id="confirmation-overlay" hidden>
+      <section class="checkout-sheet confirmation-sheet" role="dialog" aria-modal="true" aria-labelledby="confirmation-title">
+        <div class="sheet-grip" aria-hidden="true"></div>
+        <header class="sheet-header">
+          <div><p class="eyebrow" data-i18n="orderAccepted">Buyurtma qabul qilindi</p><h2 id="confirmation-title" data-i18n="confirmationTitle">Tasdiq</h2></div>
+          <button class="close-button" id="confirmation-close" type="button" aria-label="Yopish" data-i18n-aria="close">
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+          </button>
+        </header>
+        <p class="confirmation-number" id="confirmation-number"></p>
+        <p class="confirmation-payment" id="confirmation-payment"></p>
+        <div class="confirmation-actions">
+          <button class="submit-order" id="confirmation-view-orders" type="button" data-i18n="myOrders">Buyurtmalarim</button>
+          <button class="admin-secondary-button" id="confirmation-done" type="button" data-i18n="done">Tayyor</button>
         </div>
       </section>
     </div>

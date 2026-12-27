@@ -109,6 +109,12 @@ def ensure_schema(connection: sqlite3.Connection) -> None:
             address_text TEXT NOT NULL, note TEXT NOT NULL DEFAULT '',
             created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
         );
+        CREATE TABLE IF NOT EXISTS courier_locations (
+            tenant_id TEXT NOT NULL, order_id TEXT NOT NULL, courier_id INTEGER NOT NULL,
+            lat REAL NOT NULL, lng REAL NOT NULL,
+            updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY(tenant_id, order_id)
+        );
         CREATE TABLE IF NOT EXISTS payments (
             id INTEGER PRIMARY KEY AUTOINCREMENT, tenant_id TEXT NOT NULL,
             order_id TEXT NOT NULL, provider TEXT NOT NULL, status TEXT NOT NULL,
@@ -769,7 +775,15 @@ def get_customer_order(database_path: Path, user_id: int, order_id: str) -> dict
         ensure_schema(connection)
         connection.row_factory = sqlite3.Row
         row = connection.execute(
-            "SELECT order_id, total, status, created_at, items_json, order_phone, fulfillment, address, note, payment_method, payment_status, loyalty_reward FROM orders WHERE tenant_id = ? AND user_id = ? AND order_id = ?",
+                          """SELECT o.order_id, o.total, o.status, o.created_at, o.items_json,
+                                            o.order_phone, o.fulfillment, o.address, o.note, o.payment_method,
+                                            o.payment_status, o.loyalty_reward, l.lat AS courier_lat,
+                                            l.lng AS courier_lng, l.updated_at AS courier_location_updated_at
+                             FROM orders o LEFT JOIN courier_locations l
+                                 ON l.tenant_id = o.tenant_id AND l.order_id = o.order_id
+                              AND l.courier_id = o.courier_id AND o.status = 'on_the_way'
+                              AND l.updated_at >= datetime('now', '-90 seconds')
+                             WHERE o.tenant_id = ? AND o.user_id = ? AND o.order_id = ?""",
             (TENANT_ID, user_id, order_id),
         ).fetchone()
         return dict(row) if row else None
@@ -948,6 +962,41 @@ def list_courier_delivery_orders(database_path: Path, telegram_id: int) -> list[
         )]
 
 
+def list_admin_delivery_orders(database_path: Path) -> list[dict[str, object]]:
+    with closing(sqlite3.connect(database_path)) as connection, connection:
+        ensure_schema(connection)
+        connection.row_factory = sqlite3.Row
+        return [dict(row) for row in connection.execute(
+            """SELECT order_id, customer_name, order_phone, address, lat, lng, total,
+                      items_json, status, payment_method, payment_status, note, courier_id
+               FROM orders WHERE tenant_id = ? AND fulfillment = 'delivery'
+                 AND status NOT IN ('delivered', 'cancelled')
+               ORDER BY created_at, order_id""",
+            (TENANT_ID,),
+        )]
+
+
+def assign_delivery_order(database_path: Path, order_id: str, courier_id: int) -> bool:
+    with closing(sqlite3.connect(database_path)) as connection, connection:
+        ensure_schema(connection)
+        courier_exists = connection.execute(
+            "SELECT 1 FROM courier_members WHERE tenant_id = ? AND telegram_id = ?",
+            (TENANT_ID, courier_id),
+        ).fetchone()
+        if courier_exists is None:
+            return False
+        cursor = connection.execute(
+            """UPDATE orders SET courier_id = ?,
+                   status = CASE WHEN status = 'new' THEN 'confirmed' ELSE status END
+               WHERE tenant_id = ? AND order_id = ?
+                 AND fulfillment = 'delivery'
+                 AND status IN ('new', 'confirmed', 'preparing', 'ready', 'handed_to_courier')
+                 AND (courier_id IS NULL OR status != 'on_the_way')""",
+            (courier_id, TENANT_ID, order_id),
+        )
+        return cursor.rowcount == 1
+
+
 def claim_delivery_order(database_path: Path, order_id: str, telegram_id: int) -> bool:
     with closing(sqlite3.connect(database_path)) as connection, connection:
         ensure_schema(connection)
@@ -964,7 +1013,8 @@ STATUS_TRANSITIONS = {
     "confirmed": {"new"},
     "preparing": {"confirmed"},
     "ready": {"confirmed", "preparing"},
-    "on_the_way": {"confirmed", "preparing", "ready"},
+    "handed_to_courier": {"confirmed", "preparing", "ready"},
+    "on_the_way": {"handed_to_courier"},
     "delivered": {"on_the_way", "ready"},
     "cancelled": {"new", "confirmed", "preparing", "ready"},
 }
@@ -975,10 +1025,14 @@ def transition_order_status(database_path: Path, order_id: str, status: str) -> 
     if not allowed_from:
         return None
     placeholders = ",".join("?" for _ in allowed_from)
+    delivery_completion_guard = (
+        " AND (fulfillment != 'delivery' OR status = 'on_the_way')"
+        if status == "delivered" else ""
+    )
     with closing(sqlite3.connect(database_path)) as connection, connection:
         ensure_schema(connection)
         cursor = connection.execute(
-            f"UPDATE orders SET status = ? WHERE tenant_id = ? AND order_id = ? AND status IN ({placeholders})",
+            f"UPDATE orders SET status = ? WHERE tenant_id = ? AND order_id = ? AND status IN ({placeholders}){delivery_completion_guard}",
             (status, TENANT_ID, order_id, *sorted(allowed_from)),
         )
         if cursor.rowcount != 1:
@@ -986,6 +1040,11 @@ def transition_order_status(database_path: Path, order_id: str, status: str) -> 
         if status == "cancelled":
             connection.execute(
                 "DELETE FROM loyalty_reward_claims WHERE tenant_id = ? AND order_id = ?",
+                (TENANT_ID, order_id),
+            )
+        if status == "delivered":
+            connection.execute(
+                "DELETE FROM courier_locations WHERE tenant_id = ? AND order_id = ?",
                 (TENANT_ID, order_id),
             )
         connection.row_factory = sqlite3.Row
@@ -1012,6 +1071,31 @@ def get_delivery_order(database_path: Path, order_id: str) -> dict[str, object] 
             (TENANT_ID, order_id),
         ).fetchone()
         return dict(row) if row else None
+
+
+def record_courier_location(
+    database_path: Path, order_id: str, courier_id: int, lat: float, lng: float
+) -> bool:
+    if not (-90 <= lat <= 90 and -180 <= lng <= 180):
+        return False
+    with closing(sqlite3.connect(database_path)) as connection, connection:
+        ensure_schema(connection)
+        assigned = connection.execute(
+            """SELECT 1 FROM orders WHERE tenant_id = ? AND order_id = ?
+                 AND courier_id = ? AND status = 'on_the_way'""",
+            (TENANT_ID, order_id, courier_id),
+        ).fetchone()
+        if assigned is None:
+            return False
+        connection.execute(
+            """INSERT INTO courier_locations (tenant_id, order_id, courier_id, lat, lng)
+               VALUES (?, ?, ?, ?, ?)
+               ON CONFLICT(tenant_id, order_id) DO UPDATE SET
+                 courier_id = excluded.courier_id, lat = excluded.lat, lng = excluded.lng,
+                 updated_at = CURRENT_TIMESTAMP""",
+            (TENANT_ID, order_id, courier_id, lat, lng),
+        )
+        return True
 
 
 def add_saved_address(

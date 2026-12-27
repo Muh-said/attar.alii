@@ -24,10 +24,12 @@ from bot.greetings import build_greeting_message, greeting_period
 from bot.geocoding import reverse_geocode
 from bot.keyboards import main_menu_keyboard
 from bot.main import InvalidInitData, api_admin_analytics, api_admin_create_product, api_admin_delete_product, api_admin_send_view_report, api_admin_update_product, api_admin_users, api_config, api_create_order, api_new_products, api_product_image, api_products, api_record_product_views, import_channel_product_message, import_forwarded_channel_product, normalize_phone, save_and_notify_order, show_menu, validate_telegram_init_data, version_webapp_url
+from bot.main import api_admin_assign_order, api_admin_orders, api_customer_language, api_customer_order, api_customer_orders, api_courier_claim, api_courier_location, api_courier_orders, api_courier_status
 from bot.main import RegistrationState
 from bot.notifications import notify_admin
 from bot.orders import build_order, format_delivery_address
 from bot.order_store import add_admin, create_product, deactivate_product, get_customer_by_telegram, get_products, is_admin, link_customer_phone, list_customer_orders, list_removable_admins, remove_admin, save_order, set_customer_name, set_product_availability, upsert_channel_product
+from bot.order_store import add_courier, get_customer_order, get_delivery_order, set_customer_language
 from bot.telegram_shop import (
     cart_keyboard,
     cart_message_text,
@@ -488,6 +490,118 @@ class WebProductApiTests(unittest.IsolatedAsyncioTestCase):
 
         product = next(item for item in json.loads(response.text)["products"] if item["id"] == product_id)
         self.assertFalse(product["is_available"])
+
+
+class ProtectedOrderApiTests(unittest.IsolatedAsyncioTestCase):
+    async def test_customer_language_update_requires_signed_owner_and_supported_value(self):
+        with TemporaryDirectory() as temp_dir:
+            database_path = Path(temp_dir) / "customer-language.sqlite3"
+            telegram_id = 4401
+            link_customer_phone(database_path, telegram_id, "+998904401401")
+            token = "language-test-token"
+            request = SimpleNamespace(
+                headers={"X-Telegram-Init-Data": _signed_init_data(telegram_id, token)},
+                json=AsyncMock(return_value={"language": "ru"}),
+            )
+
+            with patch("bot.main.DATABASE_PATH", database_path), patch("bot.main.BOT_TOKEN", token):
+                response = await api_customer_language(request)
+                profile = get_customer_by_telegram(database_path, telegram_id)
+
+        self.assertEqual(response.status, 200)
+        self.assertEqual(profile["language"], "ru")
+
+    async def test_courier_and_customer_apis_enforce_roles_ownership_and_handover(self):
+        with TemporaryDirectory() as temp_dir:
+            database_path = Path(temp_dir) / "order-access.sqlite3"
+            owner_id, other_id, courier_id, outsider_id = 1101, 1102, 2201, 2202
+            owner = link_customer_phone(database_path, owner_id, "+998901101101")
+            other = link_customer_phone(database_path, other_id, "+998901102102")
+            self.assertTrue(set_customer_language(database_path, owner_id, "ru"))
+            product_id = next(iter(PRODUCTS))
+            order = build_order({
+                "items": [{"id": product_id, "size_ml": 10, "quantity": 1}],
+                "name": "Order owner", "phone": "+998901101101",
+                "fulfillment": "delivery", "address": "Tashkent, 17/7",
+                "note": "Call on arrival", "lat": 41.3, "lng": 69.2,
+            }, products=PRODUCTS)
+            order_id = save_order(order, owner_id, "owner", database_path, user_id=int(owner["id"]))
+            add_courier(database_path, str(courier_id), 900)
+            link_customer_phone(database_path, outsider_id, "+998902202202")
+            token = "order-api-test-token"
+            owner_headers = {"X-Telegram-Init-Data": _signed_init_data(owner_id, token)}
+            other_headers = {"X-Telegram-Init-Data": _signed_init_data(other_id, token)}
+            courier_headers = {"X-Telegram-Init-Data": _signed_init_data(courier_id, token)}
+            outsider_headers = {"X-Telegram-Init-Data": _signed_init_data(outsider_id, token)}
+
+            def request(headers, *, payload=None, app=None):
+                return SimpleNamespace(
+                    app=app or {},
+                    headers=headers,
+                    match_info={"order_id": order_id},
+                    json=AsyncMock(return_value=payload),
+                )
+
+            with patch("bot.main.DATABASE_PATH", database_path), patch("bot.main.BOT_TOKEN", token):
+                self.assertEqual((await api_courier_orders(request({}))).status, 401)
+                self.assertEqual((await api_courier_orders(request(outsider_headers))).status, 403)
+                self.assertEqual((await api_courier_claim(request(courier_headers))).status, 200)
+                self.assertEqual((await api_courier_status(request(courier_headers, payload={"status": "on_the_way"}))).status, 409)
+                bot = SimpleNamespace(send_message=AsyncMock())
+                bot_app = {"bot": bot}
+                self.assertEqual((await api_courier_status(request(courier_headers, payload={"status": "handed_to_courier"}, app=bot_app))).status, 200)
+                self.assertIn("готовится и передаётся нашему курьеру", bot.send_message.await_args.args[1])
+                bot.send_message.reset_mock()
+                self.assertEqual((await api_courier_status(request(courier_headers, payload={"status": "on_the_way"}, app=bot_app))).status, 200)
+                self.assertIn("Наш курьер выехал", bot.send_message.await_args.args[1])
+                self.assertEqual((await api_courier_location(request(courier_headers, payload={"lat": 41.3, "lng": 69.2}))).status, 200)
+                self.assertEqual((await api_courier_location(request(courier_headers, payload={"lat": 91, "lng": 69.2}))).status, 400)
+                self.assertEqual((await api_customer_orders(request(owner_headers))).status, 200)
+                own_order = await api_customer_order(request(owner_headers))
+                foreign_order = await api_customer_order(request(other_headers))
+
+                self.assertEqual(own_order.status, 200)
+                self.assertEqual(json.loads(own_order.text)["order"]["location"]["lat"], 41.3)
+                self.assertEqual(foreign_order.status, 404)
+                self.assertEqual((await api_courier_status(request(courier_headers, payload={"status": "delivered"}))).status, 200)
+                self.assertIsNone(get_customer_order(database_path, int(owner["id"]), order_id)["courier_lat"])
+
+    async def test_admin_can_assign_only_registered_couriers(self):
+        with TemporaryDirectory() as temp_dir:
+            database_path = Path(temp_dir) / "admin-assignment.sqlite3"
+            admin_id, courier_id = 3301, 3302
+            add_admin(database_path, admin_id, 900)
+            add_courier(database_path, str(courier_id), admin_id)
+            profile = link_customer_phone(database_path, 3303, "+998903303303")
+            product_id = next(iter(PRODUCTS))
+            order = build_order({
+                "items": [{"id": product_id, "size_ml": 10, "quantity": 1}],
+                "name": "Assignment customer", "phone": "+998903303303",
+                "fulfillment": "delivery", "address": "Tashkent, 22/4",
+                "note": "", "lat": 41.3, "lng": 69.2,
+            }, products=PRODUCTS)
+            order_id = save_order(order, 3303, "customer", database_path, user_id=int(profile["id"]))
+            token = "assignment-test-token"
+            admin_headers = {"X-Telegram-Init-Data": _signed_init_data(admin_id, token)}
+            customer_headers = {"X-Telegram-Init-Data": _signed_init_data(3303, token)}
+            request = SimpleNamespace(
+                headers=admin_headers,
+                match_info={"order_id": order_id},
+                json=AsyncMock(return_value={"courier_id": courier_id}),
+            )
+
+            with patch("bot.main.DATABASE_PATH", database_path), patch("bot.main.BOT_TOKEN", token):
+                self.assertEqual((await api_admin_orders(SimpleNamespace(headers=admin_headers))).status, 200)
+                self.assertEqual((await api_admin_assign_order(SimpleNamespace(
+                    headers=customer_headers,
+                    match_info={"order_id": order_id},
+                    json=AsyncMock(return_value={"courier_id": courier_id}),
+                ))).status, 403)
+                assigned = await api_admin_assign_order(request)
+
+            self.assertEqual(assigned.status, 200)
+            self.assertEqual(get_delivery_order(database_path, order_id)["courier_id"], courier_id)
+            self.assertEqual(get_delivery_order(database_path, order_id)["status"], "confirmed")
 
 
 class WebAdminProductApiTests(unittest.IsolatedAsyncioTestCase):

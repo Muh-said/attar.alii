@@ -5,6 +5,7 @@ import html
 from io import BytesIO
 import json
 import logging
+import math
 import os
 import time
 import uuid
@@ -49,30 +50,41 @@ def schedule_post_order_tasks(order: Any, telegram_id: int, customer_name: str) 
     asyncio.create_task(sync_order_reports(DATABASE_PATH))
     asyncio.create_task(record_order_sales(order, f"ID: {telegram_id} ({customer_name})"))
 from bot.order_store import (
+    assign_delivery_order,
     add_saved_address,
+    claim_delivery_order,
     create_product,
     deactivate_product,
     get_customer_by_telegram,
+    get_customer_order,
+    get_delivery_order,
     get_new_products,
     get_products,
     get_top_viewed_products,
     is_admin,
     list_admin_users,
+    list_admin_delivery_orders,
+    list_available_delivery_orders,
+    list_courier_delivery_orders,
+    list_couriers,
+    list_customer_orders,
     is_courier,
     is_loyalty_reward_order,
     link_customer_phone,
     register_customer_from_webapp,
     record_product_views,
+    record_courier_location,
     record_onboarding_attempt,
     save_order,
     set_product_availability,
     set_customer_language,
     set_customer_name,
+    transition_order_status,
     update_product,
     upsert_channel_product,
 )
 from bot.telegram_shop import router as shop_router
-from bot.operations import router as operations_router
+from bot.operations import notify_customer_order_status, router as operations_router
 from bot.telegram_payments import (
     payment_config,
     router as telegram_payments_router,
@@ -576,6 +588,7 @@ async def health(request: web.Request) -> web.Response:
 async def api_config(request: web.Request) -> web.Response:
     config = payment_config()
     profile_data = None
+    courier_member = False
     init_data = request.headers.get("X-Telegram-Init-Data", "")
     admin_id = authenticated_admin_id(init_data)
     if init_data:
@@ -583,6 +596,7 @@ async def api_config(request: web.Request) -> web.Response:
             telegram_user = validate_telegram_init_data(init_data)
             telegram_id = telegram_user["id"]
             if isinstance(telegram_id, int) and not isinstance(telegram_id, bool):
+                courier_member = is_courier(DATABASE_PATH, telegram_id)
                 profile = get_customer_by_telegram(DATABASE_PATH, telegram_id)
                 if profile and profile.get("name") and profile.get("phone"):
                     profile_data = {"name": profile["name"], "phone": profile["phone"]}
@@ -593,6 +607,7 @@ async def api_config(request: web.Request) -> web.Response:
         "currency": config[1] if config else "UZS",
         "profile": profile_data,
         "is_admin": admin_id is not None,
+        "is_courier": courier_member,
     })
 
 
@@ -618,6 +633,41 @@ def _admin_request_id(request: web.Request) -> int | web.Response:
             {"ok": False, "error": "Admin access required."}, status=403
         )
     return telegram_id
+
+
+def _request_bot(request: web.Request) -> Bot | None:
+    application = getattr(request, "app", None)
+    return application.get("bot") if application is not None and hasattr(application, "get") else None
+
+
+def _courier_request_id(request: web.Request) -> int | web.Response:
+    init_data = request.headers.get("X-Telegram-Init-Data", "")
+    try:
+        user = validate_telegram_init_data(init_data)
+    except InvalidInitData:
+        return web.json_response({"ok": False, "error": "Valid Telegram login required."}, status=401)
+    telegram_id = user.get("id")
+    if isinstance(telegram_id, bool) or not isinstance(telegram_id, int):
+        return web.json_response({"ok": False, "error": "Valid Telegram login required."}, status=401)
+    if not is_courier(DATABASE_PATH, telegram_id):
+        return web.json_response({"ok": False, "error": "Courier access required."}, status=403)
+    return telegram_id
+
+
+def _customer_request_user_id(request: web.Request) -> int | web.Response:
+    try:
+        telegram_user = validate_telegram_init_data(
+            request.headers.get("X-Telegram-Init-Data", "")
+        )
+    except InvalidInitData:
+        return web.json_response({"ok": False, "error": "Valid Telegram login required."}, status=401)
+    telegram_id = telegram_user.get("id")
+    if isinstance(telegram_id, bool) or not isinstance(telegram_id, int):
+        return web.json_response({"ok": False, "error": "Valid Telegram login required."}, status=401)
+    profile = get_customer_by_telegram(DATABASE_PATH, telegram_id)
+    if profile is None:
+        return web.json_response({"ok": False, "error": "Customer profile required."}, status=403)
+    return int(cast(int, profile["id"]))
 
 
 async def _admin_product_form(
@@ -841,6 +891,164 @@ async def api_admin_users(request: web.Request) -> web.Response:
     return web.json_response({"users": users, "total": total, "page": page, "page_size": 30})
 
 
+async def api_admin_orders(request: web.Request) -> web.Response:
+    admin_id = _admin_request_id(request)
+    if isinstance(admin_id, web.Response):
+        return admin_id
+    return web.json_response({
+        "orders": list_admin_delivery_orders(DATABASE_PATH),
+        "couriers": list_couriers(DATABASE_PATH),
+    })
+
+
+async def api_admin_assign_order(request: web.Request) -> web.Response:
+    admin_id = _admin_request_id(request)
+    if isinstance(admin_id, web.Response):
+        return admin_id
+    try:
+        payload = await request.json()
+    except (json.JSONDecodeError, web.HTTPBadRequest):
+        return web.json_response({"ok": False, "error": "Invalid assignment."}, status=400)
+    if not isinstance(payload, dict):
+        return web.json_response({"ok": False, "error": "Invalid assignment."}, status=400)
+    courier_id = payload.get("courier_id")
+    if isinstance(courier_id, bool) or not isinstance(courier_id, int) or courier_id <= 0:
+        return web.json_response({"ok": False, "error": "Choose a valid courier."}, status=400)
+    if not assign_delivery_order(DATABASE_PATH, request.match_info["order_id"], courier_id):
+        return web.json_response({"ok": False, "error": "Order or courier is unavailable."}, status=409)
+    bot = _request_bot(request)
+    assigned_order = get_delivery_order(DATABASE_PATH, request.match_info["order_id"])
+    if bot is not None and assigned_order and assigned_order.get("status") == "confirmed":
+        await notify_customer_order_status(bot, assigned_order, "confirmed", DATABASE_PATH)
+    return web.json_response({"ok": True})
+
+
+async def api_customer_orders(request: web.Request) -> web.Response:
+    user_id = _customer_request_user_id(request)
+    if isinstance(user_id, web.Response):
+        return user_id
+    return web.json_response({"orders": list_customer_orders(DATABASE_PATH, user_id)})
+
+
+async def api_customer_language(request: web.Request) -> web.Response:
+    try:
+        telegram_user = validate_telegram_init_data(
+            request.headers.get("X-Telegram-Init-Data", "")
+        )
+    except InvalidInitData:
+        return web.json_response({"ok": False, "error": "Valid Telegram login required."}, status=401)
+    telegram_id = telegram_user.get("id")
+    if isinstance(telegram_id, bool) or not isinstance(telegram_id, int):
+        return web.json_response({"ok": False, "error": "Valid Telegram login required."}, status=401)
+    if get_customer_by_telegram(DATABASE_PATH, telegram_id) is None:
+        return web.json_response({"ok": False, "error": "Customer profile required."}, status=403)
+    try:
+        payload = await request.json()
+    except (json.JSONDecodeError, web.HTTPBadRequest):
+        return web.json_response({"ok": False, "error": "Invalid language."}, status=400)
+    language = payload.get("language") if isinstance(payload, dict) else None
+    if language not in {"uz", "ru", "en", "zh"}:
+        return web.json_response({"ok": False, "error": "Unsupported language."}, status=400)
+    if not set_customer_language(DATABASE_PATH, telegram_id, language):
+        return web.json_response({"ok": False, "error": "Language could not be saved."}, status=409)
+    return web.json_response({"ok": True})
+
+
+async def api_customer_order(request: web.Request) -> web.Response:
+    user_id = _customer_request_user_id(request)
+    if isinstance(user_id, web.Response):
+        return user_id
+    order = get_customer_order(DATABASE_PATH, user_id, request.match_info["order_id"])
+    if order is None:
+        return web.json_response({"ok": False, "error": "Order not found."}, status=404)
+    try:
+        items = json.loads(str(order.get("items_json", "[]")))
+    except json.JSONDecodeError:
+        items = []
+    location = None
+    if order.get("courier_lat") is not None and order.get("courier_lng") is not None:
+        location = {
+            "lat": order["courier_lat"], "lng": order["courier_lng"],
+            "updated_at": order.get("courier_location_updated_at"),
+        }
+    return web.json_response({"order": {**order, "items": items, "location": location}})
+
+
+async def api_courier_orders(request: web.Request) -> web.Response:
+    courier_id = _courier_request_id(request)
+    if isinstance(courier_id, web.Response):
+        return courier_id
+    return web.json_response({
+        "available": list_available_delivery_orders(DATABASE_PATH),
+        "assigned": list_courier_delivery_orders(DATABASE_PATH, courier_id),
+    })
+
+
+async def api_courier_claim(request: web.Request) -> web.Response:
+    courier_id = _courier_request_id(request)
+    if isinstance(courier_id, web.Response):
+        return courier_id
+    order_id = request.match_info["order_id"]
+    if not claim_delivery_order(DATABASE_PATH, order_id, courier_id):
+        return web.json_response({"ok": False, "error": "Order is no longer available."}, status=409)
+    order = get_delivery_order(DATABASE_PATH, order_id)
+    if order and order.get("status") == "new":
+        changed = transition_order_status(DATABASE_PATH, order_id, "confirmed")
+        bot = _request_bot(request)
+        if bot is not None and changed:
+            await notify_customer_order_status(bot, changed, "confirmed", DATABASE_PATH)
+    return web.json_response({"ok": True})
+
+
+async def api_courier_status(request: web.Request) -> web.Response:
+    courier_id = _courier_request_id(request)
+    if isinstance(courier_id, web.Response):
+        return courier_id
+    try:
+        payload = await request.json()
+    except (json.JSONDecodeError, web.HTTPBadRequest):
+        return web.json_response({"ok": False, "error": "Invalid status."}, status=400)
+    status = payload.get("status") if isinstance(payload, dict) else None
+    if status not in {"handed_to_courier", "on_the_way", "delivered"}:
+        return web.json_response({"ok": False, "error": "Choose a valid order status."}, status=400)
+    order_id = request.match_info["order_id"]
+    order = get_delivery_order(DATABASE_PATH, order_id)
+    if order is None or order.get("courier_id") != courier_id:
+        return web.json_response({"ok": False, "error": "Assigned order not found."}, status=404)
+    changed = transition_order_status(DATABASE_PATH, order_id, status)
+    if changed is None:
+        return web.json_response({"ok": False, "error": "Status transition is not allowed."}, status=409)
+    bot = _request_bot(request)
+    if bot is not None:
+        await notify_customer_order_status(bot, changed, status, DATABASE_PATH)
+    return web.json_response({"ok": True, "status": status})
+
+
+async def api_courier_location(request: web.Request) -> web.Response:
+    courier_id = _courier_request_id(request)
+    if isinstance(courier_id, web.Response):
+        return courier_id
+    try:
+        payload = await request.json()
+    except (json.JSONDecodeError, web.HTTPBadRequest):
+        return web.json_response({"ok": False, "error": "Invalid location."}, status=400)
+    if not isinstance(payload, dict):
+        return web.json_response({"ok": False, "error": "Invalid location."}, status=400)
+    lat, lng = payload.get("lat"), payload.get("lng")
+    if (
+        isinstance(lat, bool) or not isinstance(lat, (int, float))
+        or isinstance(lng, bool) or not isinstance(lng, (int, float))
+        or not math.isfinite(lat) or not math.isfinite(lng)
+        or not (-90 <= lat <= 90) or not (-180 <= lng <= 180)
+    ):
+        return web.json_response({"ok": False, "error": "Invalid coordinates."}, status=400)
+    if not record_courier_location(
+        DATABASE_PATH, request.match_info["order_id"], courier_id, float(lat), float(lng)
+    ):
+        return web.json_response({"ok": False, "error": "Location sharing is not active for this order."}, status=409)
+    return web.json_response({"ok": True})
+
+
 async def api_admin_send_view_report(request: web.Request) -> web.Response:
     admin_id = _admin_request_id(request)
     if isinstance(admin_id, web.Response):
@@ -1040,6 +1248,15 @@ async def main() -> None:
     app.router.add_delete("/api/admin/products/{product_id}", api_admin_delete_product)
     app.router.add_get("/api/admin/analytics", api_admin_analytics)
     app.router.add_get("/api/admin/users", api_admin_users)
+    app.router.add_get("/api/admin/orders", api_admin_orders)
+    app.router.add_post("/api/admin/orders/{order_id}/assign", api_admin_assign_order)
+    app.router.add_get("/api/customer/orders", api_customer_orders)
+    app.router.add_post("/api/customer/language", api_customer_language)
+    app.router.add_get("/api/customer/orders/{order_id}", api_customer_order)
+    app.router.add_get("/api/courier/orders", api_courier_orders)
+    app.router.add_post("/api/courier/orders/{order_id}/claim", api_courier_claim)
+    app.router.add_post("/api/courier/orders/{order_id}/status", api_courier_status)
+    app.router.add_post("/api/courier/orders/{order_id}/location", api_courier_location)
     app.router.add_post("/api/admin/send-view-report", api_admin_send_view_report)
     app.router.add_get("/api/products/{product_id}/image", api_product_image)
     app.router.add_post("/api/orders", api_create_order)

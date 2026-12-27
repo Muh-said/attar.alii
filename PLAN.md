@@ -52,10 +52,10 @@
 
 ### Phase 3: Orders and Courier
 
-- [ ] Extend the existing protected courier role with a responsive Mini App view and server-authorized order assignment/status actions.
-- [ ] Include order/customer details, call/navigation links, and the requested status sequence and customer-language messages.
-- [ ] Add opt-in live courier location updates and customer-only order status/location reads; stop tracking on delivery and retain status fallback.
-- [ ] Cover role isolation, order ownership, transitions and additive schema with tests; commit.
+- [x] Extend the existing protected courier role with a responsive Mini App view and server-authorized order assignment/status actions.
+- [x] Include order/customer details, call/navigation links, and the requested status sequence and customer-language messages.
+- [x] Add opt-in live courier location updates and customer-only order status/location reads; stop tracking on delivery and retain status fallback.
+- [x] Cover role isolation, order ownership, transitions and additive schema with tests; commit.
 
 ### Phase 4: AI Chatbot (Groq)
 
@@ -74,4 +74,8 @@
 - Phase 1 automated suite: 100 passed, 7 subtests passed; two existing pytest collection warnings remain. Browser preview used mock API responses and did not connect to Telegram.
 - Phase 2 API coverage proves only recent admin-created products appear in New, while expired and bundled-catalog products remain out of New and expired products stay in the catalog. Browser checks passed at five locales and all six target widths; navigation, supplied phone/social URLs, Contact anchor, and locale persistence were verified.
 - Phase 2 automated suite: 101 passed, 7 subtests passed; the same two existing collection warnings remain. New section dates are filtered with SQLite server time, not the browser clock.
+- Phase 3 adds an additive `courier_locations` table and signed role-protected customer, courier, and admin APIs. Tests cover signed auth, assignment, customer ownership, invalid coordinates, 90-second stale-location fallback, handoff-before-departure, no delivery completion before departure, location deletion at delivery, and localized Telegram notifications.
+- Phase 3 browser fixtures verified customer order detail/handoff/map, courier phone and route links/status controls, admin courier assignment, no runtime exceptions, and zero horizontal overflow at all six target widths. Preview used signed-role fixture responses, not a live Telegram session.
+- Live location requires HTTPS, the courier to grant browser location permission, a foreground-capable browser session, and network access. Mobile operating systems may suspend geolocation in the background; the customer then sees the last fresh point for up to 90 seconds and status thereafter. The map uses OpenStreetMap's public embed; coordinates are shared only after the courier selects departure.
+- Phase 3 automated suite: 105 passed, 7 subtests passed; two existing collection warnings remain.
 - [ ] Report completed changes, exact checks, any unverified behavior, outstanding TODOs, and environment/setup steps.

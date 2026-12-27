@@ -757,6 +757,81 @@ body {
 .footer-contact a strong { color: var(--green); font-size: 12px; }
 .footer-contact a:hover, .footer-social a:hover { color: var(--green); }
 
+.customer-orders, .courier-panel { margin-top: 34px; scroll-margin-top: 16px; }
+.orders-feedback, .courier-feedback { min-height: 18px; margin: 8px 0; color: var(--muted); font-size: 12px; }
+.customer-orders-layout { display: grid; grid-template-columns: minmax(220px, .7fr) minmax(0, 1.3fr); gap: 12px; }
+.customer-order-list { display: grid; align-content: start; gap: 6px; max-height: 420px; overflow-y: auto; }
+.customer-order-row {
+  width: 100%; min-width: 0; min-height: 62px; display: flex; justify-content: space-between; align-items: center; gap: 10px;
+  padding: 8px 11px; border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--panel); text-align: left; cursor: pointer;
+}
+.customer-order-row.active { border-color: var(--green); box-shadow: inset 3px 0 var(--green); }
+.customer-order-row > span { min-width: 0; display: grid; gap: 5px; }
+.customer-order-row > span:last-child { text-align: right; }
+.customer-order-row strong { overflow-wrap: anywhere; font-size: 11px; }
+.customer-order-row small { color: var(--muted); font-size: 10px; }
+.customer-order-detail { min-width: 0; min-height: 140px; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--panel); }
+.customer-order-detail:empty { display: none; }
+.customer-order-detail header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; font-size: 12px; }
+.customer-order-detail header strong { color: var(--green); text-align: right; }
+.customer-order-detail h3 { margin: 15px 0 7px; color: var(--muted); font-size: 11px; }
+.customer-order-detail ul, .courier-order-card ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.customer-order-detail li { display: flex; justify-content: space-between; gap: 12px; font-size: 11px; }
+.customer-order-detail li strong { white-space: nowrap; }
+.customer-order-total { display: flex; justify-content: space-between; gap: 12px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 12px; }
+.customer-order-address, .customer-order-note { margin: 10px 0 0; color: var(--muted); font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
+.order-handoff-message { margin: 12px 0; padding: 10px; border-left: 3px solid var(--gold); background: color-mix(in srgb, var(--gold) 12%, var(--panel)); font-size: 12px; line-height: 1.5; }
+.order-live-map { width: 100%; height: 220px; margin-top: 12px; border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--paper); }
+.order-live-location { min-height: 44px; display: inline-flex; align-items: center; margin-top: 12px; color: var(--green); font-size: 12px; font-weight: 700; }
+.orders-trigger { width: fit-content; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--panel); color: var(--green); font: inherit; font-size: 11px; font-weight: 700; cursor: pointer; }
+.courier-order-list, .courier-order-list > section { display: grid; gap: 10px; }
+.courier-order-list > section + section { margin-top: 18px; }
+.courier-order-list > section > h3 { margin: 3px 0; color: var(--muted); font-size: 13px; }
+.courier-order-card { min-width: 0; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--panel); }
+.courier-order-card > header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.courier-order-card > header h3 { min-width: 0; margin: 0; font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
+.courier-order-card > header strong { flex: 0 0 auto; color: var(--green); font-size: 12px; }
+.courier-customer-name { margin: 12px 0 4px; font-size: 13px; font-weight: 700; }
+.courier-order-links { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.courier-order-links a { min-height: 44px; display: inline-flex; align-items: center; color: var(--green); font-size: 12px; font-weight: 700; }
+.courier-order-address, .courier-order-meta, .courier-order-note { margin: 7px 0; color: var(--muted); font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
+.courier-order-card ul { margin: 10px 0; font-size: 11px; }
+.courier-order-actions { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 12px; }
+.admin-order-list { display: grid; }
+.admin-order-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(160px, .4fr) auto; align-items: center; gap: 10px; min-height: 82px; padding: 10px 0; border-top: 1px solid var(--line); }
+.admin-order-main { min-width: 0; display: grid; gap: 4px; }
+.admin-order-main strong { overflow-wrap: anywhere; font-size: 12px; }
+.admin-order-main span, .admin-order-main small { color: var(--muted); font-size: 10px; line-height: 1.45; overflow-wrap: anywhere; }
+.admin-order-row select { width: 100%; min-width: 0; min-height: 44px; padding: 0 9px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--field); color: var(--ink); font: inherit; font-size: 11px; }
+.confirmation-overlay { z-index: 18; align-items: center; padding: 16px; }
+.confirmation-sheet { width: min(100%, 480px); border: 1px solid var(--line); border-radius: var(--radius-sheet); }
+.confirmation-number { margin: 18px 0 8px; font-size: 14px; font-weight: 700; line-height: 1.5; overflow-wrap: anywhere; }
+.confirmation-payment { min-height: 18px; margin: 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.confirmation-actions { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px; margin-top: 18px; }
+.confirmation-actions .submit-order, .confirmation-actions .admin-secondary-button { min-height: 44px; margin: 0; }
+
+@media (max-width: 700px) {
+  .customer-orders-layout { grid-template-columns: 1fr; }
+  .customer-order-list { max-height: 240px; }
+  .admin-order-row { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+  .admin-order-row .admin-order-main { grid-column: 1 / -1; }
+  .admin-order-row select { grid-column: 1; }
+  .admin-order-row button { grid-column: 2; }
+}
+
+@media (max-width: 420px) {
+  .customer-order-detail { padding: 11px; }
+  .courier-order-card { padding: 11px; }
+  .confirmation-actions { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 560px) {
+  .admin-panel-header { flex-direction: column; align-items: stretch; }
+  .admin-panel-header h2 { overflow-wrap: anywhere; }
+  .admin-panel-actions { width: 100%; flex-wrap: wrap; justify-content: flex-start; }
+  .admin-panel-actions #admin-send-report { margin-left: auto; }
+}
+
 @media (max-width: 560px) {
   .site-nav { gap: 2px; }
   .site-nav a { padding-inline: 4px; font-size: 11px; }

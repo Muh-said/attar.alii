@@ -57,8 +57,22 @@ const grid = document.querySelector("#product-grid");
 const heroArt = document.querySelector("#hero-art");
 const newProductGrid = document.querySelector("#new-product-grid");
 const newProductsStatus = document.querySelector("#new-products-status");
+const customerOrdersTrigger = document.querySelector("#customer-orders-trigger");
+const customerOrdersPanel = document.querySelector("#customer-orders");
+const customerOrdersFeedback = document.querySelector("#customer-orders-feedback");
+const customerOrderList = document.querySelector("#customer-order-list");
+const customerOrderDetail = document.querySelector("#customer-order-detail");
+const courierPanel = document.querySelector("#courier-panel");
+const courierFeedback = document.querySelector("#courier-feedback");
+const courierOrderList = document.querySelector("#courier-order-list");
+const courierRefresh = document.querySelector("#courier-refresh");
+const adminOrderList = document.querySelector("#admin-order-list");
+const adminOrdersFeedback = document.querySelector("#admin-orders-feedback");
 const cartBar = document.querySelector("#cart-bar");
 const overlay = document.querySelector("#overlay");
+const confirmationOverlay = document.querySelector("#confirmation-overlay");
+const confirmationNumber = document.querySelector("#confirmation-number");
+const confirmationPayment = document.querySelector("#confirmation-payment");
 const productDetailOverlay = document.querySelector("#product-detail-overlay");
 const productDetailTitle = document.querySelector("#product-detail-title");
 const productDetailImage = document.querySelector("#product-detail-image");
@@ -116,7 +130,20 @@ const CATALOG_REFRESH_MS = 60_000;
 let heroImagePool = [];
 let heroImageIndex = -1;
 let isAdmin = false;
+let isCourier = false;
 let adminProducts = [];
+let customerOrderSummaries = [];
+let activeCustomerOrderId = "";
+let activeCustomerOrder = null;
+let customerOrdersLoadState = "idle";
+let customerOrdersPollTimer = null;
+let courierAvailableOrders = [];
+let courierAssignedOrders = [];
+let courierLocationWatchId = null;
+let sharedCourierOrderIds = new Set();
+let lastCourierLocationSentAt = 0;
+let adminDeliveryOrders = [];
+let adminDeliveryCouriers = [];
 let editingProductId = null;
 let adminUserPage = 0;
 let adminUserTotal = 0;
@@ -218,6 +245,9 @@ function applyLocale() {
   });
   renderProducts();
   renderNewProducts();
+  renderCustomerOrders();
+  renderCourierOrders();
+  renderAdminOrders();
   renderCart();
   if (!productDetailOverlay.hidden) renderProductDetail(activeProductDetailId);
   if (!naborOverlay.hidden) renderNaborModal();
@@ -230,6 +260,15 @@ function setLanguageMenu(open) {
   if (open) languageMenu.querySelector(`[data-locale="${currentLocale}"]`)?.focus();
 }
 
+function persistLanguagePreference() {
+  if (!telegramWebApp?.initData) return;
+  fetch("/api/customer/language", {
+    method: "POST",
+    headers: { ...adminHeaders(), "Content-Type": "application/json" },
+    body: JSON.stringify({ language: currentLocale === "uz-Cyrl" ? "uz" : currentLocale }),
+  }).catch(() => { /* local preference remains available when the profile API is offline */ });
+}
+
 languageTrigger.addEventListener("click", () => setLanguageMenu(languageMenu.hidden));
 languageMenu.addEventListener("click", (event) => {
   const option = event.target.closest("[data-locale]");
@@ -238,6 +277,7 @@ languageMenu.addEventListener("click", (event) => {
   try { localStorage.setItem(localeStorageKey, currentLocale); } catch { /* storage may be unavailable */ }
   setLanguageMenu(false);
   applyLocale();
+  persistLanguagePreference();
 });
 document.addEventListener("click", (event) => {
   if (!event.target.closest(".language-picker")) setLanguageMenu(false);
@@ -1051,17 +1091,25 @@ async function loadPaymentConfig() {
     telegramPaymentChoice.classList.toggle("unavailable", !enabled);
     telegramPaymentChoice.querySelector("input").disabled = !enabled;
     isAdmin = response.ok && Boolean(config.is_admin);
+    isCourier = response.ok && Boolean(config.is_courier);
     adminTrigger.hidden = !isAdmin;
+    courierPanel.hidden = !isCourier;
+    customerOrdersTrigger.hidden = !(
+      telegramWebApp?.initData && config.profile?.name && config.profile?.phone
+    );
     if (isAdmin) {
       loadAdminProducts();
     } else {
       observeVisibleProductCards();
     }
+    if (isCourier) loadCourierOrders();
     applyCustomerProfile(config.profile);
   } catch {
     adminIdentityChecked = false;
     telegramPaymentChoice.hidden = true;
     adminTrigger.hidden = true;
+    courierPanel.hidden = true;
+    customerOrdersTrigger.hidden = true;
   }
 }
 
@@ -1150,6 +1198,344 @@ async function loadAdminUsers(page = 0) {
   }
 }
 
+function orderStatusLabel(status) {
+  return t(`status_${status}`);
+}
+
+function renderCustomerOrderDetail(order = activeCustomerOrder) {
+  if (!order) {
+    customerOrderDetail.innerHTML = "";
+    return;
+  }
+  const items = Array.isArray(order.items) ? order.items : [];
+  const location = order.location;
+  const locationLink = location
+    ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${location.lat},${location.lng}`)}`
+    : "";
+  const mapFrame = location
+    ? (() => {
+      const lat = Number(location.lat);
+      const lng = Number(location.lng);
+      const bbox = [lng - 0.01, lat - 0.01, lng + 0.01, lat + 0.01].join(",");
+      const src = `https://www.openstreetmap.org/export/embed.html?bbox=${encodeURIComponent(bbox)}&layer=mapnik&marker=${lat}%2C${lng}`;
+      return `<iframe class="order-live-map" src="${src}" title="${escapeHtml(t("courierNavigate"))}" loading="lazy" referrerpolicy="no-referrer"></iframe>`;
+    })()
+    : "";
+  const handoffMessage = order.fulfillment === "delivery"
+    && !["on_the_way", "delivered", "cancelled"].includes(order.status)
+    ? `<p class="order-handoff-message">${escapeHtml(t("statusMessageHanded"))}</p>`
+    : "";
+  customerOrderDetail.innerHTML = `
+    <header><span>#${escapeHtml(order.order_id)}</span><strong>${escapeHtml(orderStatusLabel(order.status))}</strong></header>
+    ${handoffMessage}
+    <h3>${escapeHtml(t("orderItems"))}</h3>
+    <ul>${items.map((item) => {
+      const lineTotal = Number(item.unit_price || 0) * Number(item.quantity || 0);
+      return `<li><span>${escapeHtml(item.name || "")} · ${Number(item.size_ml || 0)} ml × ${Number(item.quantity || 0)}</span><strong>${money(lineTotal)}</strong></li>`;
+    }).join("")}</ul>
+    <div class="customer-order-total"><span>${escapeHtml(t("total"))}</span><strong>${money(Number(order.total || 0))}</strong></div>
+    ${order.address ? `<p class="customer-order-address">${escapeHtml(t("deliveryAddress"))}: ${escapeHtml(order.address)}</p>` : ""}
+    ${order.note ? `<p class="customer-order-note">${escapeHtml(t("orderNote"))}: ${escapeHtml(order.note)}</p>` : ""}
+    ${mapFrame}
+    ${locationLink ? `<a class="order-live-location" href="${locationLink}" target="_blank" rel="noopener noreferrer">${escapeHtml(t("courierNavigate"))}</a>` : ""}`;
+}
+
+function renderCustomerOrders() {
+  if (!customerOrdersPanel) return;
+  customerOrdersFeedback.textContent = customerOrdersLoadState === "loading"
+    ? t("ordersLoading")
+    : customerOrdersLoadState === "error"
+      ? t("ordersError")
+      : customerOrdersLoadState === "ready" && !customerOrderSummaries.length
+        ? t("ordersEmpty") : "";
+  customerOrderList.innerHTML = customerOrderSummaries.map((order) => `
+    <button class="customer-order-row${order.order_id === activeCustomerOrderId ? " active" : ""}" type="button" data-customer-order="${escapeHtml(order.order_id)}" aria-pressed="${order.order_id === activeCustomerOrderId}">
+      <span><strong>#${escapeHtml(order.order_id)}</strong><small>${escapeHtml(String(order.created_at || "").slice(0, 10))}</small></span>
+      <span><strong>${money(Number(order.total || 0))}</strong><small>${escapeHtml(orderStatusLabel(order.status))}</small></span>
+    </button>`).join("");
+  renderCustomerOrderDetail();
+}
+
+async function loadCustomerOrderDetail(orderId) {
+  activeCustomerOrderId = orderId;
+  activeCustomerOrder = null;
+  renderCustomerOrders();
+  try {
+    const response = await fetch(`/api/customer/orders/${encodeURIComponent(orderId)}`, {
+      headers: adminHeaders(), cache: "no-store",
+    });
+    const result = await response.json();
+    if (!response.ok || !result.order) throw new Error(t("ordersError"));
+    activeCustomerOrder = result.order;
+  } catch {
+    activeCustomerOrder = null;
+    customerOrderDetail.innerHTML = `<p>${escapeHtml(t("ordersError"))}</p>`;
+  }
+  renderCustomerOrders();
+}
+
+async function loadCustomerOrders() {
+  if (!telegramWebApp?.initData) return;
+  customerOrdersLoadState = "loading";
+  renderCustomerOrders();
+  try {
+    const response = await fetch("/api/customer/orders", {
+      headers: adminHeaders(), cache: "no-store",
+    });
+    const result = await response.json();
+    if (!response.ok || !Array.isArray(result.orders)) throw new Error(t("ordersError"));
+    customerOrderSummaries = result.orders;
+    customerOrdersLoadState = "ready";
+    if (activeCustomerOrderId && customerOrderSummaries.some((order) => order.order_id === activeCustomerOrderId)) {
+      await loadCustomerOrderDetail(activeCustomerOrderId);
+    }
+  } catch {
+    customerOrderSummaries = [];
+    customerOrdersLoadState = "error";
+  }
+  renderCustomerOrders();
+}
+
+function openCustomerOrders() {
+  customerOrdersPanel.hidden = false;
+  customerOrdersPanel.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+  loadCustomerOrders();
+  clearInterval(customerOrdersPollTimer);
+  customerOrdersPollTimer = window.setInterval(() => {
+    if (!customerOrdersPanel.hidden) loadCustomerOrders();
+  }, 15000);
+}
+
+function showOrderConfirmation(orderId, total, paymentMessage) {
+  confirmationNumber.textContent = t("orderNumber", { id: orderId, total: money(total) });
+  confirmationPayment.textContent = paymentMessage;
+  confirmationOverlay.hidden = false;
+  document.body.style.overflow = "hidden";
+  document.querySelector("#confirmation-close").focus();
+}
+
+function closeOrderConfirmation() {
+  if (confirmationOverlay.hidden) return;
+  confirmationOverlay.hidden = true;
+  if (overlay.hidden && productDetailOverlay.hidden && naborOverlay.hidden && adminProductOverlay.hidden) {
+    document.body.style.overflow = "";
+  }
+}
+
+function orderItemsHtml(order) {
+  let items = [];
+  try {
+    const parsed = JSON.parse(String(order.items_json || "[]"));
+    if (Array.isArray(parsed)) items = parsed;
+  } catch { /* malformed legacy snapshots are omitted */ }
+  return items.map((item) => `<li>${escapeHtml(item.name || "")} · ${Number(item.size_ml || 0)} ml × ${Number(item.quantity || 0)}</li>`).join("");
+}
+
+function courierOrderCard(order, assigned) {
+  const orderId = escapeHtml(order.order_id);
+  const phone = String(order.order_phone || "");
+  const phoneLink = phone ? `tel:${phone.replace(/[^\d+]/g, "")}` : "";
+  const mapLink = order.lat !== null && order.lat !== undefined && order.lng !== null && order.lng !== undefined
+    ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${order.lat},${order.lng}`)}`
+    : "";
+  const status = String(order.status || "new");
+  let action = `<button class="admin-primary-button" type="button" data-courier-claim="${orderId}">${escapeHtml(t("courierClaim"))}</button>`;
+  if (assigned && status === "handed_to_courier") {
+    action = `<button class="admin-primary-button" type="button" data-courier-status="on_the_way" data-order-id="${orderId}">${escapeHtml(t("courierDepart"))}</button>`;
+  } else if (assigned && status === "on_the_way") {
+    action = `<button class="admin-secondary-button" type="button" data-courier-share="${orderId}">${escapeHtml(t("courierResume"))}</button><button class="admin-primary-button" type="button" data-courier-status="delivered" data-order-id="${orderId}">${escapeHtml(t("courierDelivered"))}</button>`;
+  } else if (assigned && !["delivered", "cancelled"].includes(status)) {
+    action = `<button class="admin-primary-button" type="button" data-courier-status="handed_to_courier" data-order-id="${orderId}">${escapeHtml(t("courierHandOff"))}</button>`;
+  }
+  return `<article class="courier-order-card">
+    <header><h3>#${orderId} · ${escapeHtml(orderStatusLabel(status))}</h3><strong>${money(Number(order.total || 0))}</strong></header>
+    <p class="courier-customer-name">${escapeHtml(order.customer_name || "")}</p>
+    <div class="courier-order-links">${phoneLink ? `<a href="${escapeHtml(phoneLink)}">${escapeHtml(t("courierCall"))} · ${escapeHtml(phone)}</a>` : ""}${mapLink ? `<a href="${mapLink}" target="_blank" rel="noopener noreferrer">${escapeHtml(t("courierNavigate"))}</a>` : ""}</div>
+    <p class="courier-order-address">${escapeHtml(order.address || "")}</p>
+    <ul>${orderItemsHtml(order)}</ul>
+    <p class="courier-order-meta">${escapeHtml(t("courierPayment"))}: ${escapeHtml(String(order.payment_method || ""))} · ${escapeHtml(String(order.payment_status || ""))}</p>
+    ${order.note ? `<p class="courier-order-note">${escapeHtml(t("courierNote"))}: ${escapeHtml(order.note)}</p>` : ""}
+    <div class="courier-order-actions">${action}</div>
+  </article>`;
+}
+
+function renderCourierOrders() {
+  if (!courierOrderList || courierPanel.hidden) return;
+  const available = courierAvailableOrders.map((order) => courierOrderCard(order, false)).join("");
+  const assigned = courierAssignedOrders.map((order) => courierOrderCard(order, true)).join("");
+  if (!available && !assigned) {
+    courierOrderList.innerHTML = `<p class="admin-empty">${escapeHtml(t("courierEmpty"))}</p>`;
+    return;
+  }
+  courierOrderList.innerHTML = `${available ? `<section><h3>${escapeHtml(t("courierAvailable"))}</h3>${available}</section>` : ""}${assigned ? `<section><h3>${escapeHtml(t("courierAssigned"))}</h3>${assigned}</section>` : ""}`;
+}
+
+async function loadCourierOrders() {
+  if (!isCourier) return;
+  courierFeedback.textContent = t("courierLoading");
+  try {
+    const response = await fetch("/api/courier/orders", { headers: adminHeaders(), cache: "no-store" });
+    const result = await response.json();
+    if (!response.ok) throw new Error(t("courierError"));
+    courierAvailableOrders = Array.isArray(result.available) ? result.available : [];
+    courierAssignedOrders = Array.isArray(result.assigned) ? result.assigned : [];
+    courierFeedback.textContent = "";
+  } catch {
+    courierAvailableOrders = [];
+    courierAssignedOrders = [];
+    courierFeedback.textContent = t("courierError");
+  }
+  renderCourierOrders();
+}
+
+function startCourierLocationTracking(orderId) {
+  sharedCourierOrderIds.add(orderId);
+  if (!navigator.geolocation) {
+    courierFeedback.textContent = t("courierLocationUnavailable");
+    return;
+  }
+  if (courierLocationWatchId !== null) return;
+  courierFeedback.textContent = t("courierLocationSharing");
+  courierLocationWatchId = navigator.geolocation.watchPosition(({ coords }) => {
+    const now = Date.now();
+    if (now - lastCourierLocationSentAt < 5000) return;
+    lastCourierLocationSentAt = now;
+    for (const activeOrderId of sharedCourierOrderIds) {
+      fetch(`/api/courier/orders/${encodeURIComponent(activeOrderId)}/location`, {
+        method: "POST",
+        headers: { ...adminHeaders(), "Content-Type": "application/json" },
+        body: JSON.stringify({ lat: coords.latitude, lng: coords.longitude }),
+      }).then((response) => {
+        if (!response.ok) courierFeedback.textContent = t("courierLocationFailed");
+      }).catch(() => { courierFeedback.textContent = t("courierLocationFailed"); });
+    }
+  }, () => {
+    courierFeedback.textContent = t("courierLocationFailed");
+    if (courierLocationWatchId !== null) navigator.geolocation.clearWatch(courierLocationWatchId);
+    courierLocationWatchId = null;
+    sharedCourierOrderIds.clear();
+  }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 });
+}
+
+function stopCourierLocationTracking(orderId) {
+  sharedCourierOrderIds.delete(orderId);
+  if (!sharedCourierOrderIds.size && courierLocationWatchId !== null) {
+    navigator.geolocation?.clearWatch(courierLocationWatchId);
+    courierLocationWatchId = null;
+  }
+}
+
+async function setCourierOrderStatus(orderId, status) {
+  if (status === "on_the_way") startCourierLocationTracking(orderId);
+  try {
+    const response = await fetch(`/api/courier/orders/${encodeURIComponent(orderId)}/status`, {
+      method: "POST",
+      headers: { ...adminHeaders(), "Content-Type": "application/json" },
+      body: JSON.stringify({ status }),
+    });
+    if (!response.ok) throw new Error(t("courierError"));
+    if (status === "delivered") stopCourierLocationTracking(orderId);
+    await loadCourierOrders();
+  } catch {
+    if (status === "on_the_way") stopCourierLocationTracking(orderId);
+    courierFeedback.textContent = t("courierError");
+  }
+}
+
+async function loadAdminOrders() {
+  if (!isAdmin) return;
+  adminOrdersFeedback.textContent = t("adminOrdersLoading");
+  try {
+    const response = await fetch("/api/admin/orders", { headers: adminHeaders(), cache: "no-store" });
+    const result = await response.json();
+    if (!response.ok) throw new Error(t("adminOrdersError"));
+    adminDeliveryOrders = Array.isArray(result.orders) ? result.orders : [];
+    adminDeliveryCouriers = Array.isArray(result.couriers) ? result.couriers : [];
+    adminOrdersFeedback.textContent = "";
+  } catch {
+    adminDeliveryOrders = [];
+    adminDeliveryCouriers = [];
+    adminOrdersFeedback.textContent = t("adminOrdersError");
+  }
+  renderAdminOrders();
+}
+
+function renderAdminOrders() {
+  if (!adminOrderList || !isAdmin) return;
+  if (!adminDeliveryOrders.length) {
+    adminOrderList.innerHTML = `<p class="admin-empty">${escapeHtml(t("adminOrdersEmpty"))}</p>`;
+    return;
+  }
+  adminOrderList.innerHTML = adminDeliveryOrders.map((order) => {
+    const selectedCourier = Number(order.courier_id) || 0;
+    const courierOptions = adminDeliveryCouriers.map((courier) => `
+      <option value="${Number(courier.telegram_id)}"${Number(courier.telegram_id) === selectedCourier ? " selected" : ""}>${escapeHtml(courier.name || courier.phone || String(courier.telegram_id))}</option>`).join("");
+    return `<article class="admin-order-row" data-order-id="${escapeHtml(order.order_id)}">
+      <div class="admin-order-main"><strong>#${escapeHtml(order.order_id)} · ${escapeHtml(order.customer_name || "")}</strong><span>${escapeHtml(order.order_phone || "")} · ${escapeHtml(order.address || "")}</span><small>${escapeHtml(orderStatusLabel(order.status))} · ${money(Number(order.total || 0))}</small></div>
+      <label class="visually-hidden" for="assign-${escapeHtml(order.order_id)}">${escapeHtml(t("adminAssignCourier"))}</label>
+      <select id="assign-${escapeHtml(order.order_id)}" data-assign-courier><option value="">${escapeHtml(t("adminUnassigned"))}</option>${courierOptions}</select>
+      <button class="admin-primary-button" type="button" data-admin-assign="${escapeHtml(order.order_id)}">${escapeHtml(t("adminAssign"))}</button>
+    </article>`;
+  }).join("");
+}
+
+async function assignAdminOrder(orderId) {
+  const row = adminOrderList.querySelector(`[data-order-id="${orderId}"]`);
+  const courierId = Number(row?.querySelector("[data-assign-courier]")?.value);
+  if (!courierId) {
+    adminOrdersFeedback.textContent = t("adminSelectCourier");
+    return;
+  }
+  try {
+    const response = await fetch(`/api/admin/orders/${encodeURIComponent(orderId)}/assign`, {
+      method: "POST",
+      headers: { ...adminHeaders(), "Content-Type": "application/json" },
+      body: JSON.stringify({ courier_id: courierId }),
+    });
+    if (!response.ok) throw new Error(t("adminOrdersError"));
+    adminOrdersFeedback.textContent = t("adminAssignmentSaved");
+    await loadAdminOrders();
+  } catch {
+    adminOrdersFeedback.textContent = t("adminOrdersError");
+  }
+}
+
+customerOrdersTrigger.addEventListener("click", openCustomerOrders);
+document.querySelector("#customer-orders-refresh").addEventListener("click", loadCustomerOrders);
+document.querySelector("#confirmation-close").addEventListener("click", closeOrderConfirmation);
+document.querySelector("#confirmation-done").addEventListener("click", closeOrderConfirmation);
+document.querySelector("#confirmation-view-orders").addEventListener("click", () => {
+  closeOrderConfirmation();
+  openCustomerOrders();
+});
+customerOrderList.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-customer-order]");
+  if (button) loadCustomerOrderDetail(button.dataset.customerOrder);
+});
+courierRefresh.addEventListener("click", loadCourierOrders);
+courierOrderList.addEventListener("click", async (event) => {
+  const claim = event.target.closest("[data-courier-claim]");
+  if (claim) {
+    const response = await fetch(`/api/courier/orders/${encodeURIComponent(claim.dataset.courierClaim)}/claim`, {
+      method: "POST", headers: adminHeaders(),
+    });
+    if (!response.ok) courierFeedback.textContent = t("courierError");
+    await loadCourierOrders();
+    return;
+  }
+  const statusButton = event.target.closest("[data-courier-status]");
+  if (statusButton) {
+    await setCourierOrderStatus(statusButton.dataset.orderId, statusButton.dataset.courierStatus);
+    return;
+  }
+  const share = event.target.closest("[data-courier-share]");
+  if (share) startCourierLocationTracking(share.dataset.courierShare);
+});
+adminOrderList.addEventListener("click", (event) => {
+  const assign = event.target.closest("[data-admin-assign]");
+  if (assign) assignAdminOrder(assign.dataset.adminAssign);
+});
+
 function showAdminTab(name) {
   document.querySelectorAll("[data-admin-tab]").forEach((button) => {
     const selected = button.dataset.adminTab === name;
@@ -1161,10 +1547,11 @@ function showAdminTab(name) {
   });
   if (name === "popular") loadAdminAnalytics();
   if (name === "users") loadAdminUsers(0);
+  if (name === "orders") loadAdminOrders();
 }
 
 async function refreshAdminDashboard() {
-  await Promise.all([loadAdminProducts(), loadAdminAnalytics(), loadAdminUsers(adminUserPage)]);
+  await Promise.all([loadAdminProducts(), loadAdminAnalytics(), loadAdminUsers(adminUserPage), loadAdminOrders()]);
 }
 
 function renderAdminProducts() {
@@ -1445,14 +1832,9 @@ form.addEventListener("submit", async (event) => {
     const paymentMessage = result.payment?.method === "telegram"
       ? (result.payment.invoice_sent ? t("invoiceSent") : t("invoiceMissing"))
       : "";
-    telegram.showAlert?.(
-      t("orderNumber", { id: result.order_id, total: money(result.total) }) + paymentMessage,
-      () => telegram.close?.(),
-    );
-    if (!telegram.showAlert) {
-      showToast(t("orderNumber", { id: result.order_id, total: money(result.total) }) + paymentMessage);
-      telegram.close?.();
-    }
+    customerOrdersTrigger.hidden = false;
+    showOrderConfirmation(result.order_id, result.total, paymentMessage);
+    loadCustomerOrders();
   } catch (error) {
     telegram.HapticFeedback?.notificationOccurred("error");
     showToast(error.message || t("submitFailed"));
