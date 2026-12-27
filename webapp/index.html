@@ -4,23 +4,32 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="theme-color" content="#f5f1e8">
+    <meta name="description" content="Attar Alii: choose an attar perfume oil from the real catalog and place an order in a few taps.">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Attar Alii">
+    <meta property="og:title" content="Attar Alii | Extra Original Parfum">
+    <meta property="og:description" content="Choose an attar perfume oil from the Attar Alii catalog.">
+    <meta property="og:image" content="https://attar-alii-telegram-bot.onrender.com/assets/logo.jpg">
+    <meta property="og:url" content="https://attar-alii-telegram-bot.onrender.com/">
+    <meta name="twitter:card" content="summary">
+    <link rel="canonical" href="https://attar-alii-telegram-bot.onrender.com/">
+    <link rel="icon" type="image/png" sizes="64x64" href="/assets/favicon.png">
     <title>Attar Alii | Extra Original Parfum</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/assets/styles.css?v=attar-ui-11">
+    <link rel="stylesheet" href="/assets/styles.css?v=attar-ui-12">
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
-    <script src="/assets/locales.js?v=attar-ui-11"></script>
-    <script src="/assets/app.js?v=attar-ui-11" defer></script>
+    <script src="/assets/locales.js?v=attar-ui-12"></script>
+    <script src="/assets/app.js?v=attar-ui-12" defer></script>
   </head>
   <body>
     <main class="page-shell">
       <header class="topbar">
         <a class="brand" href="#top" aria-label="Attar Alii bosh sahifa" data-i18n-aria="brandHome">
-          <img class="brand-logo" src="/assets/logo.jpg" alt="Attar Alii">
+          <picture class="brand-picture"><source srcset="/assets/logo.webp" type="image/webp"><img class="brand-logo" src="/assets/logo.jpg" alt="Attar Alii" width="42" height="42"></picture>
           <span class="brand-name">Attar Alii<span>.</span></span>
         </a>
-        <div class="location"><span class="location-dot"></span><span data-i18n="city">Toshkent</span><span class="location-divider">/</span><span data-i18n="deliveryTime">10–100 ml</span></div>
         <div class="topbar-tools">
           <button class="admin-trigger" id="admin-trigger" type="button" hidden>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 19 6v5c0 4.5-2.8 8-7 10-4.2-2-7-5.5-7-10V6l7-3Z"/><path d="m9 12 2 2 4-4"/></svg>
@@ -44,17 +53,25 @@
               <button type="button" role="menuitemradio" data-locale="zh"><span class="language-code">CN</span><span class="language-option-name">中文</span><span class="language-check">✓</span></button>
             </div>
           </div>
+          <div class="site-menu">
+            <button class="site-menu-trigger" id="site-menu-trigger" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="site-nav">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+              <span>Menu</span>
+            </button>
+            <nav class="site-nav" id="site-nav" aria-label="Asosiy menyu" data-i18n-aria="siteNav" hidden>
+              <a href="#top" data-i18n="navHome">Bosh sahifa</a>
+              <a href="#new-products" data-i18n="navNew">Yangi</a>
+              <a href="#contact" data-i18n="navContact">Aloqa</a>
+            </nav>
+          </div>
         </div>
       </header>
 
-      <nav class="site-nav" aria-label="Asosiy menyu" data-i18n-aria="siteNav">
-        <a href="#top" data-i18n="navHome">Bosh sahifa</a>
-        <a href="#new-products" data-i18n="navNew">Yangi</a>
-        <a href="#contact" data-i18n="navContact">Aloqa</a>
-      </nav>
-
       <section class="hero" id="top" aria-labelledby="hero-title">
-        <img class="hero-art" id="hero-art" data-product-id="clive-christian-inox" src="/assets/products/14.jpg" alt="Clive Christian INOX perfume" fetchpriority="high">
+        <picture class="hero-art-picture">
+          <source id="hero-art-webp" srcset="/assets/products/14.webp" type="image/webp">
+          <img class="hero-art" id="hero-art" data-product-id="clive-christian-inox" src="/assets/products/14.jpg" alt="Clive Christian INOX perfume" width="800" height="800" fetchpriority="high">
+        </picture>
         <div class="hero-copy">
           <p class="eyebrow" data-i18n="heroEyebrow">EXTRA ORIGINAL PARFUM</p>
           <h1 id="hero-title">Attar Alii<span aria-hidden="true">.</span></h1>
@@ -67,7 +84,7 @@
 
       <section class="nabor-feature" aria-label="Special offer">
         <button class="hero-image nabor-banner" id="open-nabor" type="button" aria-label="Naborlar: 5 ta 10 ml tanlang, 6-chisi tekin" data-i18n-aria="naborBannerAria">
-          <img class="nabor-banner-photo" src="/assets/naborlar.jpg" alt="" aria-hidden="true" loading="lazy">
+          <picture class="nabor-banner-picture"><source srcset="/assets/naborlar.webp" type="image/webp"><img class="nabor-banner-photo" src="/assets/naborlar.jpg" alt="" aria-hidden="true" width="768" height="1024" loading="lazy" decoding="async"></picture>
           <span class="hero-stamp" data-i18n-html="naborStamp">5 ta<br>1 ta tekin</span>
           <div class="nabor-banner-copy">
             <span class="nabor-banner-tag" data-i18n="naborTag">MAXSUS TO‘PLAM</span>
@@ -224,6 +241,8 @@
         </section>
       </footer>
     </main>
+
+      <div class="seasonal-effects" id="seasonal-effects" aria-hidden="true"></div>
 
     <button class="cart-bar" id="cart-bar" type="button" aria-label="Savatni ochish" data-i18n-aria="openCart" hidden>
       <span class="cart-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 4h2l2.2 11.1a2 2 0 0 0 2 1.6h8.5a2 2 0 0 0 1.9-1.4L21 8H6"/><circle cx="10" cy="20" r="1"/><circle cx="18" cy="20" r="1"/></svg></span>

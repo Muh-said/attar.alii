@@ -99,6 +99,8 @@ const telegramPaymentChoice = document.querySelector("#telegram-choice");
 const themeToggle = document.querySelector("#theme-toggle");
 const languageTrigger = document.querySelector("#language-trigger");
 const languageMenu = document.querySelector("#language-menu");
+const siteMenuTrigger = document.querySelector("#site-menu-trigger");
+const siteNav = document.querySelector("#site-nav");
 const adminTrigger = document.querySelector("#admin-trigger");
 const adminPanel = document.querySelector("#admin-panel");
 const adminProductList = document.querySelector("#admin-product-list");
@@ -263,6 +265,19 @@ function applyLocale() {
   applyColorScheme();
 }
 
+function setSiteMenu(open) {
+  if (!siteMenuTrigger || !siteNav) return;
+  siteNav.hidden = !open;
+  siteMenuTrigger.setAttribute("aria-expanded", String(open));
+}
+
+if (siteMenuTrigger && siteNav) {
+  siteMenuTrigger.addEventListener("click", () => setSiteMenu(siteNav.hidden));
+  siteNav.addEventListener("click", (event) => {
+    if (event.target.closest("a")) setSiteMenu(false);
+  });
+}
+
 function setLanguageMenu(open) {
   languageMenu.hidden = !open;
   languageTrigger.setAttribute("aria-expanded", String(open));
@@ -290,6 +305,7 @@ languageMenu.addEventListener("click", (event) => {
 });
 document.addEventListener("click", (event) => {
   if (!event.target.closest(".language-picker")) setLanguageMenu(false);
+  if (!event.target.closest(".site-menu")) setSiteMenu(false);
 });
 document.addEventListener("keydown", (event) => {
   if (event.key !== "Escape") return;
@@ -303,6 +319,11 @@ document.addEventListener("keydown", (event) => {
   }
   if (!productDetailOverlay.hidden) {
     closeProductDetail();
+    return;
+  }
+  if (siteNav && !siteNav.hidden) {
+    setSiteMenu(false);
+    siteMenuTrigger?.focus();
     return;
   }
   if (!languageMenu.hidden) {
@@ -787,11 +808,6 @@ chatForm.addEventListener("submit", async (event) => {
   addChatMessage("user", message);
   chatInput.value = "";
   chatError.hidden = true;
-  if (!telegramWebApp?.initData) {
-    chatError.textContent = t("chatUnavailable");
-    chatError.hidden = false;
-    return;
-  }
   chatSendInProgress = true;
   chatInput.disabled = true;
   chatSend.disabled = true;

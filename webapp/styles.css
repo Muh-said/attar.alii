@@ -694,12 +694,50 @@ body {
   .admin-user-row time { grid-column: 2; grid-row: 2; }
 }
 
+.site-menu {
+  position: relative;
+}
+.site-menu-trigger {
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--glass);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.site-menu-trigger svg {
+  width: 16px;
+  height: 16px;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  fill: none;
+  stroke-linecap: round;
+}
+.site-menu-trigger:hover, .site-menu-trigger:focus-visible {
+  border-color: var(--green);
+  color: var(--green);
+}
+.site-nav[hidden] { display: none; }
 .site-nav {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  min-width: 180px;
+  z-index: 30;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-1);
-  padding: var(--space-1) 0;
-  border-bottom: 1px solid var(--line);
+  grid-template-columns: 1fr;
+  gap: 2px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.14);
 }
 .site-nav a {
   min-width: 0;

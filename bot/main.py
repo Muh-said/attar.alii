@@ -1027,9 +1027,12 @@ async def _complete_groq_chat(model: str, system_prompt: str, user_message: str)
 
 
 async def api_chat(request: web.Request) -> web.Response:
-    user_id = _customer_request_user_id(request)
-    if isinstance(user_id, web.Response):
-        return user_id
+    if request.headers.get("X-Telegram-Init-Data", "").strip():
+        user_id = _customer_request_user_id(request)
+        if isinstance(user_id, web.Response):
+            return user_id
+    else:
+        user_id = abs(hash(request.remote or "local")) % 1_000_000_000
     api_key = os.getenv("GROQ_API_KEY", "").strip()
     if not api_key:
         return web.json_response({"ok": False, "error": "chat_unavailable"}, status=503)
@@ -1208,6 +1211,7 @@ def serialize_products(products: dict[str, dict[str, object]]) -> list[dict[str,
         image = photo if photo.startswith(("https://", "/assets/")) else (
             f"/api/products/{product_id}/image" if photo else default_image
         )
+        thumbnail, optimized_image, fallback_image = _product_image_variants(image)
         response_products.append({
             "id": product_id,
             "name": str(product["name"]),
@@ -1215,10 +1219,37 @@ def serialize_products(products: dict[str, dict[str, object]]) -> list[dict[str,
             "prices": product.get("prices", {}),
             "gender": product.get("gender"),
             "description": str(product.get("description", "")),
-            "image": image,
+            "image": optimized_image,
+            "thumbnail": thumbnail,
+            "image_fallback": fallback_image,
             "is_available": bool(product.get("is_available", True)),
         })
     return response_products
+
+
+def _product_image_variants(image: str) -> tuple[str, str, str]:
+    if not image.startswith("/assets/") or Path(image).suffix.lower() not in {".jpg", ".jpeg"}:
+        return image, image, image
+    relative_path = Path(image.removeprefix("/assets/"))
+    if relative_path.is_absolute() or ".." in relative_path.parts:
+        return image, image, image
+    webapp_root = (ROOT / "webapp").resolve()
+    source_path = (webapp_root / relative_path).resolve()
+    try:
+        source_path.relative_to(webapp_root)
+    except ValueError:
+        return image, image, image
+    optimized_path = source_path.with_suffix(".webp")
+    thumbnail_path = source_path.with_name(f"{source_path.stem}-360.webp")
+    optimized_url = image
+    thumbnail_url = image
+    if optimized_path.is_file():
+        optimized_url = f"/assets/{optimized_path.relative_to(webapp_root).as_posix()}"
+        thumbnail_url = (
+            f"/assets/{thumbnail_path.relative_to(webapp_root).as_posix()}"
+            if thumbnail_path.is_file() else optimized_url
+        )
+    return thumbnail_url, optimized_url, image
 
 
 async def api_products(request: web.Request) -> web.Response:
