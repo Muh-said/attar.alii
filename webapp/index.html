@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#F7F2E8">
     <meta name="description" content="Maison Ambre — Bayram atirlari, original va dekant parfyumlar mobil ilovasi.">
     <link rel="icon" type="image/png" sizes="64x64" href="/assets/favicon.png">
-    <title>Maison Ambre — Mobil ilova</title>
+    <title>AttarAli — Mobil ilova</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -16,8 +16,8 @@
   </head>
   <body>
     <div class="app-viewport">
-      <!-- Seasonal New Year Garland -->
-      <div class="garland" aria-hidden="true">
+      <!-- Seasonal Garland (Qish) / Ramazon / Kuz / Yoz -->
+      <div class="garland" id="season-garland" aria-hidden="true">
         <svg viewBox="0 0 390 28" preserveAspectRatio="none" class="garland-svg">
           <path d="M0,4 Q48,18 97,6 T195,6 T292,6 T390,4" fill="none" stroke="rgba(160,120,55,0.45)" stroke-width="1.5"/>
           <circle cx="24" cy="10" r="4" class="bulb bulb-red"/>
@@ -36,41 +36,24 @@
       <!-- Subtle Snow Particles -->
       <div class="snow-layer" id="snow-layer" aria-hidden="true"></div>
 
-      <!-- Small Snowman Icon (Bottom-Right) -->
-      <div class="snowman-badge" aria-hidden="true" title="Yangi yil muborak!">
-        <svg viewBox="0 0 36 36" width="28" height="28">
-          <circle cx="18" cy="24" r="8" fill="#ffffff" stroke="#d4af37" stroke-width="1.2"/>
-          <circle cx="18" cy="13" r="5.5" fill="#ffffff" stroke="#d4af37" stroke-width="1.2"/>
-          <rect x="13.5" y="5" width="9" height="3.5" rx="1" fill="#1f1b16"/>
-          <rect x="15" y="2" width="6" height="3.5" rx="1" fill="#c99e48"/>
-          <circle cx="16.2" cy="12" r="0.9" fill="#1f1b16"/>
-          <circle cx="19.8" cy="12" r="0.9" fill="#1f1b16"/>
-          <polygon points="18,13 21.5,14 18,14.8" fill="#e06d3b"/>
+      <!-- AI Assistant Button (Bottom-Right) -->
+      <button type="button" class="ai-fab" id="btn-open-ai" aria-label="AI Maslahatchi (Groq)" title="AttarAli AI Maslahatchi">
+        <svg viewBox="0 0 36 36" width="28" height="28" aria-hidden="true">
+          <circle cx="18" cy="18" r="16" fill="url(#goldBottle)"/>
+          <path d="M12 15.5a6 6 0 0 1 12 0c0 2.5-1.5 4.2-3.5 5v2h-5v-2c-2-.8-3.5-2.5-3.5-5Z" fill="#241a08"/>
+          <circle cx="15.5" cy="15" r="1.2" fill="#f6e2a1"/>
+          <circle cx="20.5" cy="15" r="1.2" fill="#f6e2a1"/>
         </svg>
-      </div>
+      </button>
 
       <!-- 01 SPLASH SCREEN -->
       <section class="screen active" id="screen-splash" aria-label="Splash">
         <div class="splash-content">
-          <div class="splash-bottle">
-            <svg viewBox="0 0 120 160" width="120" height="160" aria-hidden="true">
-              <defs>
-                <linearGradient id="goldBottle" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stop-color="#f6e2a1"/>
-                  <stop offset="45%" stop-color="#c99e48"/>
-                  <stop offset="100%" stop-color="#8b6520"/>
-                </linearGradient>
-              </defs>
-              <rect x="44" y="14" width="32" height="22" rx="4" fill="url(#goldBottle)"/>
-              <rect x="48" y="36" width="24" height="10" rx="2" fill="#a87e2d"/>
-              <rect x="22" y="46" width="76" height="96" rx="18" fill="url(#goldBottle)" stroke="rgba(255,255,255,0.4)" stroke-width="1.5"/>
-              <rect x="34" y="68" width="52" height="52" rx="8" fill="rgba(255,255,255,0.2)" stroke="rgba(255,255,255,0.5)" stroke-width="1"/>
-              <text x="60" y="92" text-anchor="middle" font-family="Cormorant Garamond, serif" font-size="11" font-weight="700" fill="#2a1f0d">MAISON</text>
-              <text x="60" y="106" text-anchor="middle" font-family="Cormorant Garamond, serif" font-size="10" font-weight="600" fill="#2a1f0d">AMBRE</text>
-            </svg>
+          <div class="splash-logo-wrap">
+            <img src="/assets/logo.webp" onerror="this.src='/assets/logo.jpg'" alt="AttarAli" class="splash-logo-img">
           </div>
-          <h1 class="brand-serif splash-title">MAISON AMBRE</h1>
-          <p class="splash-subtitle">Yangi yil muborak!</p>
+          <h1 class="brand-serif splash-title">AttarAli</h1>
+          <p class="splash-subtitle" id="splash-season-text">Extra Original Parfum</p>
         </div>
         <div class="splash-footer">
           <button type="button" class="btn-gold-pill full-width" id="btn-splash-start">Boshlash</button>
@@ -99,7 +82,7 @@
       <!-- 03 BOSH SAHIFA -->
       <section class="screen has-nav" id="screen-home" aria-label="Bosh sahifa">
         <header class="home-header">
-          <h1 class="brand-serif brand-logo-text">MAISON AMBRE</h1>
+          <h1 class="brand-serif brand-logo-text">AttarAli</h1>
           <div class="search-box">
             <svg class="search-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
               <circle cx="11" cy="11" r="7"/>
@@ -112,23 +95,12 @@
         <div class="screen-scroll">
           <div class="hero-banner" id="hero-banner-cta">
             <div class="hero-banner-copy">
-              <h2 class="brand-serif hero-banner-title">Yangi yil sovg'asi</h2>
-              <p class="hero-banner-sub">Bayram atirlari</p>
-              <span class="hero-banner-link">Ko'rish →</span>
+              <h2 class="brand-serif hero-banner-title">Naborlar</h2>
+              <p class="hero-banner-sub">5 ta 10 ml tanlang — 6-chisi tekin!</p>
+              <span class="hero-banner-link">Nabor yig'ish →</span>
             </div>
             <div class="hero-banner-art" aria-hidden="true">
-              <svg viewBox="0 0 80 100" width="76" height="94">
-                <defs>
-                  <linearGradient id="goldMini" x1="0%" y1="0%" x2="100%" y2="100%">
-                    <stop offset="0%" stop-color="#f6e2a1"/>
-                    <stop offset="50%" stop-color="#c99e48"/>
-                    <stop offset="100%" stop-color="#8b6520"/>
-                  </linearGradient>
-                </defs>
-                <rect x="30" y="6" width="20" height="14" rx="3" fill="url(#goldMini)"/>
-                <rect x="14" y="24" width="52" height="66" rx="12" fill="url(#goldMini)"/>
-                <rect x="22" y="40" width="36" height="34" rx="5" fill="rgba(255,255,255,0.22)"/>
-              </svg>
+              <img src="/assets/naborlar.webp" onerror="this.src='/assets/naborlar.jpg'" alt="" class="hero-nabor-img">
             </div>
           </div>
 
@@ -270,20 +242,14 @@
 
         <div class="screen-scroll">
           <form id="checkout-form" class="checkout-form">
-            <div class="input-group">
-              <input type="text" id="order-name" class="pill-input" placeholder="Ism" required>
+            <div class="delivery-choice-row">
+              <button type="button" class="chip active" id="btn-delivery-pickup">Olib ketish</button>
+              <button type="button" class="chip" id="btn-delivery-location">Joylashuvni yuborish</button>
             </div>
+            <p class="checkout-address-status" id="checkout-address-status">Olib ketish tanlandi</p>
+
             <div class="input-group">
-              <input type="tel" id="order-phone" class="pill-input" placeholder="Telefon raqam" required>
-            </div>
-            <div class="input-group">
-              <input type="text" id="order-city" class="pill-input" placeholder="Shahar" value="Toshkent" required>
-            </div>
-            <div class="input-group">
-              <input type="text" id="order-address" class="pill-input" placeholder="Manzil" required>
-            </div>
-            <div class="input-group">
-              <input type="text" id="order-note" class="pill-input" placeholder="Izoh">
+              <input type="text" id="order-note" class="pill-input" placeholder="Izoh (ixtiyoriy)">
             </div>
 
             <div class="checkout-total-row">
@@ -331,6 +297,14 @@
               <span id="theme-menu-label">Mavzu: yorug' / tungi</span>
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg>
             </button>
+            <button type="button" class="profile-menu-item" id="menu-season-toggle">
+              <span id="season-menu-label">Mavsum: Avto</span>
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg>
+            </button>
+            <button type="button" class="profile-menu-item" id="menu-admin-panel">
+              <span>Admin panel</span>
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg>
+            </button>
             <a class="profile-menu-item" href="https://t.me/attar_alii" target="_blank" rel="noopener">
               <span>Yordam (Telegram)</span>
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg>
@@ -365,6 +339,72 @@
           <span>Profil</span>
         </button>
       </nav>
+
+      <!-- NABOR MODAL -->
+      <div class="modal-backdrop" id="modal-nabor" hidden>
+        <div class="modal-sheet">
+          <div class="modal-head">
+            <h2 class="brand-serif">Nabor yig'ish (5+1)</h2>
+            <button type="button" class="modal-close" data-close="modal-nabor">✕</button>
+          </div>
+          <p class="modal-sub" id="nabor-counter">5 ta 10 ml tanlang, 6-chisi tekin! (0 / 6)</p>
+          <div class="nabor-grid" id="nabor-grid"></div>
+          <button type="button" class="btn-gold-pill full-width" id="btn-nabor-add">Naborni savatga qo'shish</button>
+        </div>
+      </div>
+
+      <!-- GROQ AI CHAT MODAL -->
+      <div class="modal-backdrop" id="modal-ai" hidden>
+        <div class="modal-sheet">
+          <div class="modal-head">
+            <h2 class="brand-serif">AttarAli AI (Groq)</h2>
+            <button type="button" class="modal-close" data-close="modal-ai">✕</button>
+          </div>
+          <div class="ai-messages" id="ai-messages">
+            <div class="ai-msg bot">Assalomu alaykum! Qanday ifor yoqadi? Sizga mos atirni tanlab beraman.</div>
+          </div>
+          <form class="ai-input-row" id="ai-form">
+            <input type="text" id="ai-input" class="pill-input" placeholder="Savol yozing..." required>
+            <button type="submit" class="btn-gold-pill">Yuborish</button>
+          </form>
+        </div>
+      </div>
+
+      <!-- ORDERS / INFO MODAL -->
+      <div class="modal-backdrop" id="modal-info" hidden>
+        <div class="modal-sheet">
+          <div class="modal-head">
+            <h2 class="brand-serif" id="modal-info-title">Ma'lumot</h2>
+            <button type="button" class="modal-close" data-close="modal-info">✕</button>
+          </div>
+          <div class="modal-body-scroll" id="modal-info-body"></div>
+        </div>
+      </div>
+
+      <!-- ADMIN MODAL -->
+      <div class="modal-backdrop" id="modal-admin" hidden>
+        <div class="modal-sheet">
+          <div class="modal-head">
+            <h2 class="brand-serif" id="admin-form-title">Mahsulot qo'shish</h2>
+            <button type="button" class="modal-close" data-close="modal-admin">✕</button>
+          </div>
+          <form id="admin-product-form" class="admin-form">
+            <input type="hidden" id="admin-edit-id">
+            <input type="text" id="admin-prod-name" class="pill-input" placeholder="Mahsulot nomi" required>
+            <input type="text" id="admin-prod-img" class="pill-input" placeholder="Rasm URL (masalan: /assets/products/14.webp)">
+            <textarea id="admin-prod-desc" class="pill-input" rows="2" placeholder="Izoh (hid notalari)"></textarea>
+            <div class="admin-volumes">
+              <p class="selector-label">Mavjud hajmlar va narxlar (so'm):</p>
+              <div class="admin-vol-row"><label><input type="checkbox" class="adm-vol-chk" value="10" checked> 10 ml</label><input type="number" class="pill-input adm-vol-price" data-ml="10" placeholder="Narxi" value="120000"></div>
+              <div class="admin-vol-row"><label><input type="checkbox" class="adm-vol-chk" value="20"> 20 ml</label><input type="number" class="pill-input adm-vol-price" data-ml="20" placeholder="Narxi"></div>
+              <div class="admin-vol-row"><label><input type="checkbox" class="adm-vol-chk" value="30"> 30 ml</label><input type="number" class="pill-input adm-vol-price" data-ml="30" placeholder="Narxi"></div>
+              <div class="admin-vol-row"><label><input type="checkbox" class="adm-vol-chk" value="50"> 50 ml</label><input type="number" class="pill-input adm-vol-price" data-ml="50" placeholder="Narxi"></div>
+              <div class="admin-vol-row"><label><input type="checkbox" class="adm-vol-chk" value="100"> 100 ml</label><input type="number" class="pill-input adm-vol-price" data-ml="100" placeholder="Narxi"></div>
+            </div>
+            <button type="submit" class="btn-gold-pill full-width">Saqlash</button>
+          </form>
+        </div>
+      </div>
 
       <!-- TOAST NOTIFICATION -->
       <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
