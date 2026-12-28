@@ -121,7 +121,18 @@
       seasonLabel.textContent = `Mavsum: ${names[state.seasonMode] || "Avto"}`;
     }
 
-    if (garland) garland.style.display = activeSeason === "qish" ? "block" : "none";
+    if (garland) {
+      garland.style.display = "block";
+      if (activeSeason === "qish") {
+        garland.innerHTML = `<svg viewBox="0 0 390 28" preserveAspectRatio="none" class="garland-svg"><path d="M0,4 Q48,18 97,6 T195,6 T292,6 T390,4" fill="none" stroke="rgba(160,120,55,0.45)" stroke-width="1.5"/><circle cx="24" cy="10" r="4" class="bulb-red"/><circle cx="62" cy="14" r="4" class="bulb-gold"/><circle cx="97" cy="6" r="4" class="bulb-green"/><circle cx="136" cy="12" r="4" class="bulb-red"/><circle cx="172" cy="14" r="4" class="bulb-gold"/><circle cx="212" cy="9" r="4" class="bulb-green"/><circle cx="252" cy="13" r="4" class="bulb-red"/><circle cx="292" cy="6" r="4" class="bulb-gold"/><circle cx="332" cy="12" r="4" class="bulb-green"/><circle cx="368" cy="8" r="4" class="bulb-red"/></svg>`;
+      } else if (activeSeason === "ramazon") {
+        garland.innerHTML = `<svg viewBox="0 0 390 28" preserveAspectRatio="none" class="garland-svg"><path d="M0,4 Q97,18 195,6 T390,4" fill="none" stroke="rgba(201,158,72,0.5)" stroke-width="1.5"/><text x="40" y="18" font-size="13" fill="#d4af37">☪</text><text x="120" y="15" font-size="11" fill="#eab84d">✦</text><text x="195" y="18" font-size="14" fill="#d4af37">☪</text><text x="275" y="15" font-size="11" fill="#eab84d">✦</text><text x="345" y="18" font-size="13" fill="#d4af37">☪</text></svg>`;
+      } else if (activeSeason === "yoz") {
+        garland.innerHTML = `<svg viewBox="0 0 390 28" preserveAspectRatio="none" class="garland-svg"><path d="M0,4 Q97,14 195,6 T390,4" fill="none" stroke="rgba(229,169,60,0.4)" stroke-width="1.5"/><text x="45" y="17" font-size="13" fill="#e5a93c">☀</text><text x="145" y="16" font-size="12" fill="#eab84d">☀</text><text x="245" y="16" font-size="12" fill="#eab84d">☀</text><text x="345" y="17" font-size="13" fill="#e5a93c">☀</text></svg>`;
+      } else {
+        garland.innerHTML = `<svg viewBox="0 0 390 28" preserveAspectRatio="none" class="garland-svg"><path d="M0,4 Q97,16 195,6 T390,4" fill="none" stroke="rgba(200,109,59,0.45)" stroke-width="1.5"/><text x="38" y="17" font-size="13">🍂</text><text x="135" y="15" font-size="12">🍁</text><text x="235" y="16" font-size="13">🍂</text><text x="335" y="15" font-size="12">🍁</text></svg>`;
+      }
+    }
     if (splashSub) {
       const texts = {
         qish: "Qishki kolleksiya · Extra Original Parfum",
@@ -188,7 +199,7 @@
         <img class="product-card-img" src="${product.image}" alt="${product.name}" loading="lazy">
       </div>
       <h4 class="product-card-title">${product.name}</h4>
-      <p class="product-card-meta">${typeLabel} · ${firstMl} ml</p>
+      <p class="product-card-meta">${firstMl} ml</p>
       <span class="product-card-price">${formatPrice(getMinPrice(product))}</span>
       ${product.outOfStock ? '<span class="out-of-stock-badge">Qolmadi</span>' : ""}
       ${
@@ -262,8 +273,7 @@
 
   const calcDetailPrice = () => {
     if (!state.selectedProduct) return 0;
-    const base = state.selectedProduct.prices?.[state.selectedMl] || getMinPrice(state.selectedProduct);
-    return state.selectedType === "original" ? Math.round((base * 1.15) / 1000) * 1000 : base;
+    return state.selectedProduct.prices?.[state.selectedMl] || getMinPrice(state.selectedProduct);
   };
 
   const updateDetailUI = () => {
@@ -284,9 +294,6 @@
       const isAvail = availableMls.includes(ml);
       c.style.display = isAvail ? "inline-flex" : "none";
       c.classList.toggle("active", ml === state.selectedMl);
-    });
-    document.querySelectorAll("#detail-type-chips .chip").forEach((c) => {
-      c.classList.toggle("active", c.dataset.type === state.selectedType);
     });
   };
 
@@ -466,14 +473,17 @@
     try {
       const res = await fetch("/api/chat", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "X-Telegram-Init-Data": tg?.initData || "",
+        },
         body: JSON.stringify({ message: q }),
       });
       const data = await res.json();
-      const reply = data.reply || data.response || "Sizga Amber Noir yoki Oud Royal atirlarini tavsiya qilaman!";
-      box.innerHTML += `<div class="ai-msg bot">${reply}</div>`;
+      const reply = data.reply || data.answer || data.message || data.text;
+      box.innerHTML += `<div class="ai-msg bot">${reply || "Kechirasiz, javob olishda xatolik yuz berdi."}</div>`;
     } catch {
-      box.innerHTML += `<div class="ai-msg bot">Sizga kechki iliq hidlardan Amber Noir, yangi hidlardan Santal Blanc tavsiya qilaman.</div>`;
+      box.innerHTML += `<div class="ai-msg bot">Server bilan bog'lanishda xatolik yuz berdi.</div>`;
     }
     box.scrollTop = box.scrollHeight;
   });
@@ -760,14 +770,55 @@
 
   document.getElementById("menu-admin-panel")?.addEventListener("click", () => {
     if (!state.isAdmin) {
-      state.isAdmin = true;
-      localStorage.setItem("ma_admin", "1");
-      renderHome();
-      renderCatalog();
-      showToast("Admin rejimi yoqildi");
+      showToast("Faqat adminlar uchun!");
+      return;
     }
     openAdminModal(null);
   });
+
+  const loadBackendProducts = async () => {
+    try {
+      const res = await fetch("/api/products", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = await res.json();
+      const items = Array.isArray(data) ? data : data.products;
+      if (!Array.isArray(items) || items.length === 0) return;
+
+      const mapped = items.map((p, i) => ({
+        id: p.id || `prod-${i}`,
+        name: p.name || p.title || "Atir",
+        description: p.description || p.notes || "Extra Original Parfum.",
+        category: p.category || "all",
+        type: "dekant",
+        prices: p.prices && typeof p.prices === "object" ? p.prices : { 10: Number(p.price10ml || p.price || 120000), 20: Number(p.price10ml || p.price || 120000) * 2, 30: Number(p.price10ml || p.price || 120000) * 3, 50: Number(p.price10ml || p.price || 120000) * 4.5, 100: Number(p.price10ml || p.price || 120000) * 8 },
+        image: p.image && (p.image.startsWith("/assets/") || p.image.startsWith("/api/")) ? p.image : "/assets/products/14.webp",
+        outOfStock: Boolean(p.out_of_stock || p.outOfStock),
+      }));
+
+      const existingIds = new Set(state.products.map((d) => d.id));
+      state.products = [...state.products, ...mapped.filter((m) => !existingIds.has(m.id))];
+      renderHome();
+      renderCatalog();
+    } catch {}
+  };
+
+  const checkAdminAccess = async () => {
+    try {
+      const res = await fetch("/api/config", {
+        headers: { "X-Telegram-Init-Data": tg?.initData || "" },
+        cache: "no-store",
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      state.isAdmin = Boolean(data.isAdmin || data.is_admin);
+      const adminBtn = document.getElementById("menu-admin-panel");
+      if (adminBtn) adminBtn.hidden = !state.isAdmin;
+      renderHome();
+      renderCatalog();
+    } catch {
+      state.isAdmin = false;
+    }
+  };
 
   // Init
   applyTheme(state.theme);
@@ -775,4 +826,6 @@
   renderHome();
   renderCatalog();
   renderSeasonParticles();
+  loadBackendProducts();
+  checkAdminAccess();
 })();
