@@ -1,400 +1,373 @@
 <!doctype html>
-<html lang="uz">
+<html lang="uz" data-theme="light">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <meta name="theme-color" content="#f5f1e8">
-    <meta name="description" content="Attar Alii: choose an attar perfume oil from the real catalog and place an order in a few taps.">
-    <meta property="og:type" content="website">
-    <meta property="og:site_name" content="Attar Alii">
-    <meta property="og:title" content="Attar Alii | Extra Original Parfum">
-    <meta property="og:description" content="Choose an attar perfume oil from the Attar Alii catalog.">
-    <meta property="og:image" content="https://attar-alii-telegram-bot.onrender.com/assets/logo.jpg">
-    <meta property="og:url" content="https://attar-alii-telegram-bot.onrender.com/">
-    <meta name="twitter:card" content="summary">
-    <link rel="canonical" href="https://attar-alii-telegram-bot.onrender.com/">
+    <meta name="theme-color" content="#F7F2E8">
+    <meta name="description" content="Maison Ambre — Bayram atirlari, original va dekant parfyumlar mobil ilovasi.">
     <link rel="icon" type="image/png" sizes="64x64" href="/assets/favicon.png">
-    <title>Attar Alii | Extra Original Parfum</title>
+    <title>Maison Ambre — Mobil ilova</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/assets/styles.css?v=attar-ui-12">
+    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/assets/styles.css?v=maison-ambre-1">
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
-    <script src="/assets/locales.js?v=attar-ui-12"></script>
-    <script src="/assets/app.js?v=attar-ui-12" defer></script>
+    <script src="/assets/app.js?v=maison-ambre-1" defer></script>
   </head>
   <body>
-    <main class="page-shell">
-      <header class="topbar">
-        <a class="brand" href="#top" aria-label="Attar Alii bosh sahifa" data-i18n-aria="brandHome">
-          <picture class="brand-picture"><source srcset="/assets/logo.webp" type="image/webp"><img class="brand-logo" src="/assets/logo.jpg" alt="Attar Alii" width="42" height="42"></picture>
-          <span class="brand-name">Attar Alii<span>.</span></span>
-        </a>
-        <div class="topbar-tools">
-          <button class="admin-trigger" id="admin-trigger" type="button" hidden>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 19 6v5c0 4.5-2.8 8-7 10-4.2-2-7-5.5-7-10V6l7-3Z"/><path d="m9 12 2 2 4-4"/></svg>
-            <span>Admin</span>
-          </button>
-          <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Tungi rejimni yoqish" aria-pressed="false" data-i18n-aria="toggleTheme">
-            <svg class="theme-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.5"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg>
-            <svg class="theme-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.2 15.3A8.5 8.5 0 0 1 8.7 3.8 8.6 8.6 0 1 0 20.2 15.3Z"/></svg>
-            <span class="theme-track"><span class="theme-thumb"></span></span>
-          </button>
-          <div class="language-picker">
-            <button class="language-trigger" id="language-trigger" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Tilni tanlang" data-i18n-aria="chooseLanguage">
-              <span id="language-code">UZ</span><span id="language-name">O‘zbek</span>
-            </button>
-            <div class="language-menu" id="language-menu" role="menu" aria-label="Tilni tanlang" data-i18n-aria="chooseLanguage" hidden>
-              <p class="language-heading" data-i18n="chooseLanguage">Tilni tanlang</p>
-              <button type="button" role="menuitemradio" data-locale="uz-Cyrl"><span class="language-code">K/L</span><span class="language-option-name">Кирилл-Лотин</span><span class="language-check">✓</span></button>
-              <button type="button" role="menuitemradio" data-locale="uz"><span class="language-code">UZ</span><span class="language-option-name">O‘zbek</span><span class="language-check">✓</span></button>
-              <button type="button" role="menuitemradio" data-locale="ru"><span class="language-code">RU</span><span class="language-option-name">Русский</span><span class="language-check">✓</span></button>
-              <button type="button" role="menuitemradio" data-locale="en"><span class="language-code">GB</span><span class="language-option-name">English</span><span class="language-check">✓</span></button>
-              <button type="button" role="menuitemradio" data-locale="zh"><span class="language-code">CN</span><span class="language-option-name">中文</span><span class="language-check">✓</span></button>
-            </div>
-          </div>
-          <div class="site-menu">
-            <button class="site-menu-trigger" id="site-menu-trigger" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="site-nav">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
-              <span>Menu</span>
-            </button>
-            <nav class="site-nav" id="site-nav" aria-label="Asosiy menyu" data-i18n-aria="siteNav" hidden>
-              <a href="#top" data-i18n="navHome">Bosh sahifa</a>
-              <a href="#new-products" data-i18n="navNew">Yangi</a>
-              <a href="#contact" data-i18n="navContact">Aloqa</a>
-            </nav>
-          </div>
-        </div>
-      </header>
-
-      <section class="hero" id="top" aria-labelledby="hero-title">
-        <picture class="hero-art-picture">
-          <source id="hero-art-webp" srcset="/assets/products/14.webp" type="image/webp">
-          <img class="hero-art" id="hero-art" data-product-id="clive-christian-inox" src="/assets/products/14.jpg" alt="Clive Christian INOX perfume" width="800" height="800" fetchpriority="high">
-        </picture>
-        <div class="hero-copy">
-          <p class="eyebrow" data-i18n="heroEyebrow">EXTRA ORIGINAL PARFUM</p>
-          <h1 id="hero-title">Attar Alii<span aria-hidden="true">.</span></h1>
-          <p class="hero-note" data-i18n="heroNote">O‘zingizga mos iforni tanlang. Har bir atirni 10 ml dan boshlang.</p>
-          <a class="hero-link" href="#menu"><span data-i18n="menuLink">Atirlarni ko‘rish</span> <span aria-hidden="true">↓</span></a>
-          <div class="hero-signature"><span>15</span><span data-i18n="menuTitle">Atirlar</span><i></i><span>10–100 ml</span></div>
-        </div>
-        <span class="hero-index" aria-hidden="true">TOSHKENT · 01 / 15</span>
-      </section>
-
-      <section class="nabor-feature" aria-label="Special offer">
-        <button class="hero-image nabor-banner" id="open-nabor" type="button" aria-label="Naborlar: 5 ta 10 ml tanlang, 6-chisi tekin" data-i18n-aria="naborBannerAria">
-          <picture class="nabor-banner-picture"><source srcset="/assets/naborlar.webp" type="image/webp"><img class="nabor-banner-photo" src="/assets/naborlar.jpg" alt="" aria-hidden="true" width="768" height="1024" loading="lazy" decoding="async"></picture>
-          <span class="hero-stamp" data-i18n-html="naborStamp">5 ta<br>1 ta tekin</span>
-          <div class="nabor-banner-copy">
-            <span class="nabor-banner-tag" data-i18n="naborTag">MAXSUS TO‘PLAM</span>
-            <strong class="hero-image-caption" data-i18n="naborTitle">Naborlar</strong>
-            <span class="nabor-banner-sub" data-i18n="naborSubtitle">5 ta 10 ml tanlang — 6-chisi tekin!</span>
-            <span class="nabor-banner-cta" data-i18n="naborCta">Nabor yig‘ish →</span>
-          </div>
-        </button>
-      </section>
-
-      <section class="menu-section" id="menu" aria-labelledby="menu-title">
-        <div class="section-heading">
-          <div><p class="eyebrow" data-i18n="menuEyebrow">ATTAR ALI TANLOVI</p><h2 id="menu-title" data-i18n="menuTitle">Atirlar</h2></div>
-          <span class="menu-count" data-i18n-count="products">15 ta atir</span>
-        </div>
-        <div class="catalog-search">
-          <label class="visually-hidden" for="product-query" data-i18n="searchLabel">Atir nomi</label>
-          <input id="product-query" type="search" placeholder="Atir nomini yozing" data-i18n-placeholder="searchPlaceholder" autocomplete="off">
-          <button id="product-search" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"></circle><path d="m16 16 5 5"></path></svg><span data-i18n="search">Qidirish</span></button>
-        </div>
-        <nav class="categories" aria-label="Atir turi" data-i18n-aria="categoryLabel">
-          <button class="category active" type="button" data-gender="all" data-i18n="all">Barchasi</button>
-          <button class="category" type="button" data-gender="men" data-i18n="men">Erkaklar</button>
-          <button class="category" type="button" data-gender="women" data-i18n="women">Ayollar</button>
-          <button class="category" type="button" data-gender="unisex" data-i18n="unisex">Uniseks</button>
-        </nav>
-        <div class="product-grid" id="product-grid" aria-live="polite"></div>
-      </section>
-
-      <section class="new-section" id="new-products" aria-labelledby="new-products-title">
-        <div class="section-heading">
-          <div><p class="eyebrow" data-i18n="newEyebrow">YANGI KELGANLAR</p><h2 id="new-products-title" data-i18n="newTitle">Yangi atirlar</h2></div>
-        </div>
-        <p class="section-description" data-i18n="newSubtitle">So‘nggi qo‘shilgan atirlar.</p>
-        <p class="new-products-status" id="new-products-status" role="status" aria-live="polite" data-i18n="newLoading">Yuklanmoqda…</p>
-        <div class="product-grid" id="new-product-grid" aria-live="polite"></div>
-      </section>
-
-      <section class="customer-orders" id="customer-orders" aria-labelledby="customer-orders-title" hidden>
-        <header class="section-heading">
-          <div><p class="eyebrow" data-i18n="ordersEyebrow">BUYURTMALAR</p><h2 id="customer-orders-title" data-i18n="ordersTitle">Buyurtmalarim</h2></div>
-          <button class="admin-secondary-button" id="customer-orders-refresh" type="button" data-i18n="ordersRefresh">Yangilash</button>
-        </header>
-        <p class="orders-feedback" id="customer-orders-feedback" role="status" aria-live="polite"></p>
-        <div class="customer-orders-layout">
-          <div class="customer-order-list" id="customer-order-list"></div>
-          <article class="customer-order-detail" id="customer-order-detail" aria-live="polite"></article>
-        </div>
-      </section>
-
-      <section class="courier-panel" id="courier-panel" aria-labelledby="courier-title" hidden>
-        <header class="section-heading">
-          <div><p class="eyebrow">ATTAR ALII · COURIER</p><h2 id="courier-title" data-i18n="courierTitle">Kuryer buyurtmalari</h2></div>
-          <button class="admin-secondary-button" id="courier-refresh" type="button" data-i18n="courierRefresh">Yangilash</button>
-        </header>
-        <p class="courier-feedback" id="courier-feedback" role="status" aria-live="polite"></p>
-        <div class="courier-order-list" id="courier-order-list"></div>
-      </section>
-
-      <div class="overlay product-detail-overlay" id="product-detail-overlay" hidden>
-        <section class="checkout-sheet product-detail-sheet" role="dialog" aria-modal="true" aria-labelledby="product-detail-title">
-          <div class="sheet-grip" aria-hidden="true"></div>
-          <header class="sheet-header">
-            <h2 id="product-detail-title"></h2>
-            <button class="close-button" id="close-product-detail" type="button" aria-label="Yopish" data-i18n-aria="close">
-              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
-            </button>
-          </header>
-          <div class="product-detail-content">
-            <img class="product-detail-image" id="product-detail-image" alt="">
-            <div class="product-detail-info">
-              <p class="product-detail-stock" id="product-detail-stock" role="status" hidden></p>
-              <p class="product-detail-description" id="product-detail-description" hidden></p>
-              <fieldset class="product-detail-sizes">
-                <legend class="field-label" data-i18n="chooseSize">Hajmni tanlang</legend>
-                <div class="size-options" id="product-detail-sizes" role="group"></div>
-              </fieldset>
-              <div class="product-detail-price-row"><span id="product-detail-size-label"></span><strong class="product-price" id="product-detail-price"></strong></div>
-              <button class="submit-order product-detail-add" id="product-detail-add" type="button">
-                <span class="action-label"></span>
-              </button>
-            </div>
-          </div>
-        </section>
+    <div class="app-viewport">
+      <!-- Seasonal New Year Garland -->
+      <div class="garland" aria-hidden="true">
+        <svg viewBox="0 0 390 28" preserveAspectRatio="none" class="garland-svg">
+          <path d="M0,4 Q48,18 97,6 T195,6 T292,6 T390,4" fill="none" stroke="rgba(160,120,55,0.45)" stroke-width="1.5"/>
+          <circle cx="24" cy="10" r="4" class="bulb bulb-red"/>
+          <circle cx="62" cy="14" r="4" class="bulb bulb-gold"/>
+          <circle cx="97" cy="6" r="4" class="bulb bulb-green"/>
+          <circle cx="136" cy="12" r="4" class="bulb bulb-red"/>
+          <circle cx="172" cy="14" r="4" class="bulb bulb-gold"/>
+          <circle cx="212" cy="9" r="4" class="bulb bulb-green"/>
+          <circle cx="252" cy="13" r="4" class="bulb bulb-red"/>
+          <circle cx="292" cy="6" r="4" class="bulb bulb-gold"/>
+          <circle cx="332" cy="12" r="4" class="bulb bulb-green"/>
+          <circle cx="368" cy="8" r="4" class="bulb bulb-red"/>
+        </svg>
       </div>
 
-      <section class="admin-panel" id="admin-panel" aria-labelledby="admin-panel-title" hidden>
-        <header class="admin-panel-header">
-          <div>
-            <p class="eyebrow">ATTAR ALII · ADMIN</p>
-            <h2 id="admin-panel-title">Mahsulotlarni boshqarish</h2>
-          </div>
-          <div class="admin-panel-actions">
-            <button class="admin-primary-button" id="admin-send-report" type="button">Telegram’ga hisobot</button>
-            <button class="admin-secondary-button" id="admin-refresh" type="button" title="Yangilash" aria-label="Yangilash">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9a7 7 0 0 1 11.6-2L20 12M4 12l2.8 5a7 7 0 0 0 11.6-2"/></svg>
-            </button>
-            <button class="admin-primary-button" id="admin-add-product" type="button"><span aria-hidden="true">+</span> Yangi mahsulot</button>
-            <button class="admin-secondary-button" id="admin-close" type="button" title="Yopish" aria-label="Yopish">×</button>
-          </div>
-        </header>
-        <nav class="admin-tabs" aria-label="Admin bo‘limlari">
-          <button class="admin-tab active" type="button" data-admin-tab="products">Mahsulotlar</button>
-          <button class="admin-tab" type="button" data-admin-tab="popular">Ko‘p ko‘rilgan</button>
-          <button class="admin-tab" type="button" data-admin-tab="users">Mijozlar</button>
-          <button class="admin-tab" type="button" data-admin-tab="orders" data-i18n="adminDeliveryOrders">Yetkazmalar</button>
-        </nav>
-        <section class="admin-view" id="admin-view-products">
-          <p class="admin-feedback" id="admin-feedback" role="status" aria-live="polite"></p>
-          <label class="visually-hidden" for="admin-product-search">Mahsulotlarni qidirish</label>
-          <input class="admin-product-search" id="admin-product-search" type="search" placeholder="Mahsulot nomi bo‘yicha qidiring" autocomplete="off">
-          <div class="admin-product-list" id="admin-product-list"></div>
-        </section>
-        <section class="admin-view" id="admin-view-popular" hidden>
-          <header class="admin-data-heading">
-            <div><h3>Eng ko‘p ko‘rilgan iforlar</h3><p>Har bir foydalanuvchining sessiyadagi birinchi ko‘rishi hisoblanadi.</p></div>
-            <span class="admin-user-total" id="admin-analytics-user-total"></span>
-          </header>
-          <div class="admin-insights-list" id="admin-top-viewed"></div>
-        </section>
-        <section class="admin-view" id="admin-view-users" hidden>
-          <header class="admin-data-heading">
-            <div><h3>Barcha ro‘yxatdan o‘tgan foydalanuvchilar</h3><p id="admin-user-count">Yuklanmoqda…</p></div>
-          </header>
-          <label class="visually-hidden" for="admin-user-search">Foydalanuvchini qidirish</label>
-          <input class="admin-user-search" id="admin-user-search" type="search" placeholder="Ism, telefon yoki Telegram ID bo‘yicha qidiring">
-          <div class="admin-user-list" id="admin-user-list"></div>
-          <div class="admin-pagination">
-            <button class="admin-secondary-button" id="admin-users-prev" type="button" disabled>←</button>
-            <span id="admin-users-page">1</span>
-            <button class="admin-secondary-button" id="admin-users-next" type="button" disabled>→</button>
-          </div>
-        </section>
-        <section class="admin-view" id="admin-view-orders" hidden>
-          <p class="admin-feedback" id="admin-orders-feedback" role="status" aria-live="polite"></p>
-          <div class="admin-order-list" id="admin-order-list"></div>
-        </section>
-      </section>
+      <!-- Subtle Snow Particles -->
+      <div class="snow-layer" id="snow-layer" aria-hidden="true"></div>
 
-      <footer class="footer" id="contact">
-        <div class="footer-brand"><span>Attar Alii.</span><span data-i18n="footer">Extra original parfum</span><button class="orders-trigger" id="customer-orders-trigger" type="button" data-i18n="myOrders" hidden>Buyurtmalarim</button></div>
-        <section class="footer-contact" aria-labelledby="contact-title">
-          <h2 id="contact-title" data-i18n="contactTitle">Aloqa</h2>
-          <a href="tel:+998931995910"><span data-i18n="contactPhone">Qo‘ng‘iroq qilish</span><strong>+998 93 199 59 10</strong></a>
-          <a href="https://www.instagram.com/attar_alii_uz/" target="_blank" rel="noopener noreferrer">Instagram</a>
-          <a href="https://t.me/Attar_sh_uz" target="_blank" rel="noopener noreferrer">Telegram</a>
-          <a href="https://t.me/attarali_bot" target="_blank" rel="noopener noreferrer" data-i18n="telegramBot">Telegram bot</a>
-        </section>
-        <section class="footer-social" aria-labelledby="social-title">
-          <h2 id="social-title" data-i18n="socialTitle">Ijtimoiy tarmoqlar</h2>
-          <a href="https://www.instagram.com/attar_alii_uz/" target="_blank" rel="noopener noreferrer">Instagram</a>
-          <a href="https://t.me/Attar_sh_uz" target="_blank" rel="noopener noreferrer">Telegram</a>
-          <a href="https://t.me/attarali_bot" target="_blank" rel="noopener noreferrer" data-i18n="telegramBot">Telegram bot</a>
-        </section>
-      </footer>
-    </main>
-
-      <div class="seasonal-effects" id="seasonal-effects" aria-hidden="true"></div>
-
-    <button class="cart-bar" id="cart-bar" type="button" aria-label="Savatni ochish" data-i18n-aria="openCart" hidden>
-      <span class="cart-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 4h2l2.2 11.1a2 2 0 0 0 2 1.6h8.5a2 2 0 0 0 1.9-1.4L21 8H6"/><circle cx="10" cy="20" r="1"/><circle cx="18" cy="20" r="1"/></svg></span>
-      <span class="cart-label" data-i18n="cart">Savat</span><span class="cart-count" id="cart-count">0</span>
-      <span class="cart-total" id="cart-total">0 so‘m</span><span class="cart-arrow" aria-hidden="true">→</span>
-    </button>
-
-    <button class="chat-trigger" id="chat-trigger" type="button" aria-label="Atir bo‘yicha maslahat" data-i18n-aria="chatOpen" aria-expanded="false" aria-controls="chat-widget">
-      <span class="chat-trigger-mark" aria-hidden="true">✦</span><span data-i18n="chatOpen">Atir bo‘yicha maslahat</span>
-    </button>
-
-    <section class="chat-widget" id="chat-widget" role="dialog" aria-modal="false" aria-labelledby="chat-title" hidden>
-      <header class="chat-header">
-        <div><p class="eyebrow" data-i18n="chatEyebrow">ATTAR ALII · MASLAHAT</p><h2 id="chat-title" data-i18n="chatTitle">Ifor tanlash</h2></div>
-        <button class="close-button" id="chat-close" type="button" aria-label="Yopish" data-i18n-aria="close">
-          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
-        </button>
-      </header>
-      <div class="chat-messages" id="chat-messages" role="log" aria-live="polite" aria-relevant="additions text">
-        <p class="chat-intro" data-i18n="chatIntro">Nimani qidirayotganingizni yozing.</p>
+      <!-- Small Snowman Icon (Bottom-Right) -->
+      <div class="snowman-badge" aria-hidden="true" title="Yangi yil muborak!">
+        <svg viewBox="0 0 36 36" width="28" height="28">
+          <circle cx="18" cy="24" r="8" fill="#ffffff" stroke="#d4af37" stroke-width="1.2"/>
+          <circle cx="18" cy="13" r="5.5" fill="#ffffff" stroke="#d4af37" stroke-width="1.2"/>
+          <rect x="13.5" y="5" width="9" height="3.5" rx="1" fill="#1f1b16"/>
+          <rect x="15" y="2" width="6" height="3.5" rx="1" fill="#c99e48"/>
+          <circle cx="16.2" cy="12" r="0.9" fill="#1f1b16"/>
+          <circle cx="19.8" cy="12" r="0.9" fill="#1f1b16"/>
+          <polygon points="18,13 21.5,14 18,14.8" fill="#e06d3b"/>
+        </svg>
       </div>
-      <p class="chat-error" id="chat-error" role="alert" hidden></p>
-      <a class="chat-fallback" id="chat-fallback" href="https://t.me/attarali_bot" target="_blank" rel="noopener noreferrer" data-i18n="chatFallback">Telegram bot orqali yozish</a>
-      <form class="chat-form" id="chat-form">
-        <label class="visually-hidden" for="chat-input" data-i18n="chatInputLabel">Xabar</label>
-        <textarea id="chat-input" name="message" rows="2" maxlength="500" placeholder="Savolingizni yozing" data-i18n-placeholder="chatPlaceholder" required></textarea>
-        <button class="submit-order" id="chat-send" type="submit"><span data-i18n="chatSend">Yuborish</span></button>
-      </form>
-    </section>
 
-    <div class="overlay" id="nabor-overlay" hidden>
-      <section class="checkout-sheet nabor-sheet" role="dialog" aria-modal="true" aria-labelledby="nabor-modal-title">
-        <div class="sheet-grip" aria-hidden="true"></div>
-        <header class="sheet-header">
-          <div>
-            <p class="eyebrow" data-i18n="naborTag">MAXSUS TO‘PLAM</p>
-            <h2 id="nabor-modal-title" data-i18n="naborModalTitle">Naborlar: 5 ta oling — 1 tasi tekin</h2>
+      <!-- 01 SPLASH SCREEN -->
+      <section class="screen active" id="screen-splash" aria-label="Splash">
+        <div class="splash-content">
+          <div class="splash-bottle">
+            <svg viewBox="0 0 120 160" width="120" height="160" aria-hidden="true">
+              <defs>
+                <linearGradient id="goldBottle" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#f6e2a1"/>
+                  <stop offset="45%" stop-color="#c99e48"/>
+                  <stop offset="100%" stop-color="#8b6520"/>
+                </linearGradient>
+              </defs>
+              <rect x="44" y="14" width="32" height="22" rx="4" fill="url(#goldBottle)"/>
+              <rect x="48" y="36" width="24" height="10" rx="2" fill="#a87e2d"/>
+              <rect x="22" y="46" width="76" height="96" rx="18" fill="url(#goldBottle)" stroke="rgba(255,255,255,0.4)" stroke-width="1.5"/>
+              <rect x="34" y="68" width="52" height="52" rx="8" fill="rgba(255,255,255,0.2)" stroke="rgba(255,255,255,0.5)" stroke-width="1"/>
+              <text x="60" y="92" text-anchor="middle" font-family="Cormorant Garamond, serif" font-size="11" font-weight="700" fill="#2a1f0d">MAISON</text>
+              <text x="60" y="106" text-anchor="middle" font-family="Cormorant Garamond, serif" font-size="10" font-weight="600" fill="#2a1f0d">AMBRE</text>
+            </svg>
           </div>
-          <button class="close-button" id="close-nabor" type="button" aria-label="Yopish" data-i18n-aria="close">
-            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
-          </button>
-        </header>
-        <p class="nabor-status" id="nabor-status"></p>
-        <div class="nabor-slots" id="nabor-slots" aria-live="polite"></div>
-        <div class="nabor-selected-products" id="nabor-selected-products" aria-live="polite" hidden></div>
-        <div class="nabor-search-wrap">
-          <input id="nabor-search" type="search" placeholder="Atir nomini yozing" data-i18n-placeholder="searchPlaceholder" autocomplete="off">
+          <h1 class="brand-serif splash-title">MAISON AMBRE</h1>
+          <p class="splash-subtitle">Yangi yil muborak!</p>
         </div>
-        <div class="nabor-grid" id="nabor-grid"></div>
-        <div class="nabor-footer">
-          <div class="nabor-summary">
-            <span class="nabor-saving" id="nabor-saving"></span>
-            <strong class="nabor-total" id="nabor-total">0 so‘m</strong>
-          </div>
-          <button class="submit-order nabor-add-btn" id="nabor-add-btn" type="button" disabled>
-            <span data-i18n="naborAddToCart">Naborni savatga qo‘shish</span>
-          </button>
+        <div class="splash-footer">
+          <button type="button" class="btn-gold-pill full-width" id="btn-splash-start">Boshlash</button>
         </div>
       </section>
-    </div>
 
-    <div class="overlay confirmation-overlay" id="confirmation-overlay" hidden>
-      <section class="checkout-sheet confirmation-sheet" role="dialog" aria-modal="true" aria-labelledby="confirmation-title">
-        <div class="sheet-grip" aria-hidden="true"></div>
-        <header class="sheet-header">
-          <div><p class="eyebrow" data-i18n="orderAccepted">Buyurtma qabul qilindi</p><h2 id="confirmation-title" data-i18n="confirmationTitle">Tasdiq</h2></div>
-          <button class="close-button" id="confirmation-close" type="button" aria-label="Yopish" data-i18n-aria="close">
-            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
-          </button>
-        </header>
-        <p class="confirmation-number" id="confirmation-number"></p>
-        <p class="confirmation-payment" id="confirmation-payment"></p>
-        <div class="confirmation-actions">
-          <button class="submit-order" id="confirmation-view-orders" type="button" data-i18n="myOrders">Buyurtmalarim</button>
-          <button class="admin-secondary-button" id="confirmation-done" type="button" data-i18n="done">Tayyor</button>
-        </div>
-      </section>
-    </div>
+      <!-- 02 KIRISH SCREEN -->
+      <section class="screen" id="screen-login" aria-label="Kirish">
+        <div class="login-content">
+          <h1 class="brand-serif screen-heading-lg">Xush kelibsiz</h1>
+          <p class="screen-subtext">Telefon raqamingiz bilan kiring</p>
 
-    <div class="overlay" id="overlay" hidden>
-      <section class="checkout-sheet" role="dialog" aria-modal="true" aria-labelledby="checkout-title">
-        <div class="sheet-grip" aria-hidden="true"></div>
-        <header class="sheet-header"><div><p class="eyebrow" data-i18n="almostReady">DEYARLI TAYYOR</p><h2 id="checkout-title" data-i18n="yourOrder">Buyurtmangiz</h2></div><button class="close-button" id="close-checkout" type="button" aria-label="Yopish" data-i18n-aria="close"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
-        <div class="checkout-items" id="checkout-items"></div>
-        <div class="checkout-total"><span data-i18n="total">Jami</span><strong id="checkout-total">0 so‘m</strong></div>
-        <form id="checkout-form">
-          <div class="customer-fields" id="customer-fields">
-            <label class="field-label" for="customer-name" data-i18n="yourName">Ismingiz</label>
-            <input id="customer-name" name="name" autocomplete="name" maxlength="80" placeholder="Ismingizni kiriting" data-i18n-placeholder="namePlaceholder" required>
-            <label class="field-label" for="customer-phone" data-i18n="yourPhone">Telefon raqamingiz</label>
-            <input id="customer-phone" name="phone" type="tel" autocomplete="tel" maxlength="20" placeholder="+998 90 123 45 67" required>
-          </div>
-          <fieldset class="fulfillment-field" id="profile-choice" hidden><legend class="field-label" data-profile-text="question">Botdagi ma’lumotlardan foydalanilsinmi?</legend><div class="fulfillment-options">
-            <label class="fulfillment-option selected"><input type="radio" name="profile_choice" value="saved" checked><span data-profile-text="yes">Ha, botdagi ma’lumotlar</span></label>
-            <label class="fulfillment-option"><input type="radio" name="profile_choice" value="custom"><span data-profile-text="custom">Boshqa ism yoki telefon</span></label>
-          </div><p class="form-hint profile-summary" id="saved-profile-summary"></p></fieldset>
-          <fieldset class="fulfillment-field"><legend class="field-label" data-i18n="fulfillment">Buyurtmani olish</legend><div class="fulfillment-options">
-            <label class="fulfillment-option selected"><input type="radio" name="fulfillment" value="pickup" checked><span data-i18n="pickup">O‘zim olib ketaman</span></label>
-            <label class="fulfillment-option"><input type="radio" name="fulfillment" value="delivery"><span data-i18n="delivery">Yetkazib berish</span></label>
-          </div></fieldset>
-          <fieldset class="payment-field"><legend class="field-label" data-i18n="paymentMethod">To‘lov usuli</legend><div class="payment-options">
-            <label class="payment-option selected"><input type="radio" name="payment_method" value="on_receipt" checked><span data-i18n="payOnReceipt">Qabul qilganda</span><small data-i18n="cashOrTerminal">Naqd yoki terminal</small></label>
-            <label class="payment-option unavailable" id="telegram-choice" aria-disabled="true"><input type="radio" name="payment_method" value="telegram" disabled><span data-i18n="telegramPayment">Telegram to‘lovi</span><small data-i18n="viaProvider">Provider orqali</small></label>
-          </div></fieldset>
-          <div id="address-wrap" hidden><label class="field-label" for="customer-address" data-i18n="deliveryAddress">Yetkazib berish manzili</label><p class="form-hint" id="location-status" aria-live="polite" data-i18n="sendLocation">Buyurtma yetkazish nuqtasini yuboring.</p><a class="location-map" id="location-map" href="#" target="_blank" rel="noopener noreferrer" data-i18n="openLocation" hidden></a><input id="location-lat" name="lat" type="hidden"><input id="location-lng" name="lng" type="hidden"><label class="field-label" for="customer-address" data-i18n="streetAddress">Ko‘cha, mahalla va mo‘ljal</label><textarea id="customer-address" name="address" rows="2" maxlength="215" placeholder="Ko‘cha, mahalla va mo‘ljal" data-i18n-placeholder="addressPlaceholder" required></textarea><label class="field-label" for="house-number" data-i18n="houseNumber">Uy/xonadon raqami</label><input id="house-number" name="house_number" type="text" autocomplete="address-line2" maxlength="30" placeholder="17/7" data-i18n-placeholder="houseNumberPlaceholder" required></div>
-          <label class="field-label" for="order-note"><span data-i18n="note">Izoh</span> <span class="optional" data-i18n="optional">ixtiyoriy</span></label>
-          <textarea id="order-note" name="note" rows="2" maxlength="300" placeholder="Masalan: sovg‘a qadoqda bo‘lsin" data-i18n-placeholder="notePlaceholder"></textarea>
-          <button class="submit-order" type="submit"><span data-i18n="placeOrder">Buyurtma berish</span><span id="submit-total">0 so‘m</span></button>
-          <p class="form-hint" id="form-hint" data-i18n="telegramHint">Buyurtma Telegram orqali yuboriladi.</p>
-        </form>
-      </section>
-    </div>
-
-    <div class="overlay admin-overlay" id="admin-product-overlay" hidden>
-      <section class="checkout-sheet admin-product-sheet" role="dialog" aria-modal="true" aria-labelledby="admin-product-title">
-        <div class="sheet-grip" aria-hidden="true"></div>
-        <header class="sheet-header">
-          <div><p class="eyebrow">ATTAR ALII · ADMIN</p><h2 id="admin-product-title">Yangi mahsulot</h2></div>
-          <button class="close-button" id="admin-product-cancel" type="button" aria-label="Yopish">×</button>
-        </header>
-        <form id="admin-product-form" enctype="multipart/form-data">
-          <label class="field-label" for="admin-product-name">Mahsulot nomi</label>
-          <input id="admin-product-name" name="name" maxlength="100" required>
-          <label class="field-label" for="admin-product-description">Tavsif</label>
-          <textarea id="admin-product-description" name="description" rows="2" maxlength="1000"></textarea>
-          <label class="field-label" for="admin-product-gender">Kategoriya</label>
-          <select id="admin-product-gender" name="gender">
-            <option value="">Ko‘rsatilmagan</option>
-            <option value="men">Erkaklar</option>
-            <option value="women">Ayollar</option>
-            <option value="unisex">Uniseks</option>
-          </select>
-          <fieldset class="admin-prices-field">
-            <legend class="field-label">Hajm va narxlar</legend>
-            <div class="admin-size-price-grid">
-              <label class="admin-size-price"><input type="checkbox" value="10"><span>10 ml</span><input data-admin-price="10" inputmode="numeric" placeholder="100 000" aria-label="10 ml narxi" disabled></label>
-              <label class="admin-size-price"><input type="checkbox" value="20"><span>20 ml</span><input data-admin-price="20" inputmode="numeric" placeholder="200 000" aria-label="20 ml narxi" disabled></label>
-              <label class="admin-size-price"><input type="checkbox" value="30"><span>30 ml</span><input data-admin-price="30" inputmode="numeric" placeholder="300 000" aria-label="30 ml narxi" disabled></label>
-              <label class="admin-size-price"><input type="checkbox" value="50"><span>50 ml</span><input data-admin-price="50" inputmode="numeric" placeholder="500 000" aria-label="50 ml narxi" disabled></label>
-              <label class="admin-size-price"><input type="checkbox" value="100"><span>100 ml</span><input data-admin-price="100" inputmode="numeric" placeholder="900 000" aria-label="100 ml narxi" disabled></label>
+          <form id="login-form" class="login-form">
+            <div class="input-group">
+              <input type="text" id="login-name" class="pill-input" placeholder="Ismingiz" autocomplete="name">
             </div>
-          </fieldset>
-          <label class="admin-availability"><input id="admin-product-available" type="checkbox" checked><span>Mavjud</span></label>
-          <label class="field-label" for="admin-product-image">Mahsulot rasmi <span class="optional" id="admin-image-optional"></span></label>
-          <input id="admin-product-image" name="image" type="file" accept="image/jpeg,image/png,image/webp">
-          <label class="admin-remove-image" id="admin-remove-image-wrap" hidden><input id="admin-remove-image" type="checkbox"><span>Joriy rasmni olib tashlash</span></label>
-          <p class="form-hint admin-upload-hint">JPEG, PNG yoki WebP · 5 MB gacha</p>
-          <p class="admin-form-error" id="admin-form-error" role="alert"></p>
-          <button class="submit-order" id="admin-product-save" type="submit"><span>Saqlash</span></button>
-        </form>
+            <div class="input-group">
+              <input type="tel" id="login-phone" class="pill-input" placeholder="+998 __ ___ __ __" autocomplete="tel">
+            </div>
+            <button type="submit" class="btn-gold-pill full-width">Davom etish</button>
+            <button type="button" class="btn-outline-pill full-width" id="btn-telegram-login">Telegram orqali kirish</button>
+          </form>
+        </div>
       </section>
+
+      <!-- 03 BOSH SAHIFA -->
+      <section class="screen has-nav" id="screen-home" aria-label="Bosh sahifa">
+        <header class="home-header">
+          <h1 class="brand-serif brand-logo-text">MAISON AMBRE</h1>
+          <div class="search-box">
+            <svg class="search-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="11" cy="11" r="7"/>
+              <path d="m20 20-3.5-3.5"/>
+            </svg>
+            <input type="search" id="home-search" placeholder="Atir qidirish..." aria-label="Atir qidirish">
+          </div>
+        </header>
+
+        <div class="screen-scroll">
+          <div class="hero-banner" id="hero-banner-cta">
+            <div class="hero-banner-copy">
+              <h2 class="brand-serif hero-banner-title">Yangi yil sovg'asi</h2>
+              <p class="hero-banner-sub">Bayram atirlari</p>
+              <span class="hero-banner-link">Ko'rish →</span>
+            </div>
+            <div class="hero-banner-art" aria-hidden="true">
+              <svg viewBox="0 0 80 100" width="76" height="94">
+                <defs>
+                  <linearGradient id="goldMini" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stop-color="#f6e2a1"/>
+                    <stop offset="50%" stop-color="#c99e48"/>
+                    <stop offset="100%" stop-color="#8b6520"/>
+                  </linearGradient>
+                </defs>
+                <rect x="30" y="6" width="20" height="14" rx="3" fill="url(#goldMini)"/>
+                <rect x="14" y="24" width="52" height="66" rx="12" fill="url(#goldMini)"/>
+                <rect x="22" y="40" width="36" height="34" rx="5" fill="rgba(255,255,255,0.22)"/>
+              </svg>
+            </div>
+          </div>
+
+          <div class="section-row">
+            <h3 class="section-title">Mashhurlar</h3>
+            <button type="button" class="text-link" id="btn-see-all-popular">Barchasi</button>
+          </div>
+          <div class="product-grid-2" id="home-popular-grid"></div>
+
+          <div class="category-chips" id="home-category-chips">
+            <button type="button" class="chip active" data-category="all">Hammaga</button>
+            <button type="button" class="chip" data-category="men">Erkaklar</button>
+            <button type="button" class="chip" data-category="women">Ayollar</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 04 KATALOG -->
+      <section class="screen has-nav" id="screen-catalog" aria-label="Katalog">
+        <header class="sub-header">
+          <button type="button" class="back-btn" data-back="screen-home" aria-label="Orqaga">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><path d="m15 18-6-6 6-6"/></svg>
+          </button>
+          <h1 class="sub-header-title">Katalog</h1>
+          <span class="header-spacer"></span>
+        </header>
+
+        <div class="filter-chips" id="catalog-type-chips">
+          <button type="button" class="chip active" data-filter="all">Barchasi</button>
+          <button type="button" class="chip" data-filter="original">Original</button>
+          <button type="button" class="chip" data-filter="dekant">Dekant</button>
+        </div>
+
+        <div class="screen-scroll">
+          <div class="product-grid-2" id="catalog-grid"></div>
+        </div>
+      </section>
+
+      <!-- 05 MAHSULOT -->
+      <section class="screen" id="screen-product" aria-label="Mahsulot">
+        <header class="sub-header">
+          <button type="button" class="back-btn" data-back="screen-catalog" aria-label="Orqaga">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><path d="m15 18-6-6 6-6"/></svg>
+          </button>
+          <span class="header-spacer"></span>
+          <button type="button" class="fav-icon-btn" id="product-fav-btn" aria-label="Sevimlilarga qo'shish">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M12 21s-7-4.5-9.5-9C.5 8.5 2.5 4.5 6.5 4.5c2.2 0 4 1.2 5.5 3 1.5-1.8 3.3-3 5.5-3 4 0 6 4 4 7.5-2.5 4.5-9.5 9-9.5 9Z"/>
+            </svg>
+          </button>
+        </header>
+
+        <div class="screen-scroll product-detail-scroll">
+          <div class="product-hero-card">
+            <img id="detail-image" src="" alt="" class="detail-product-img">
+          </div>
+
+          <div class="detail-info">
+            <h1 class="brand-serif detail-title" id="detail-title">Amber Noir</h1>
+            <p class="detail-desc" id="detail-desc">Amber · vanil · sandal. Kechki, iliq va uzoq saqlanadigan hid.</p>
+
+            <div class="selector-block">
+              <label class="selector-label">Hajm</label>
+              <div class="volume-chips" id="detail-volume-chips">
+                <button type="button" class="chip active" data-ml="10">10 ml</button>
+                <button type="button" class="chip" data-ml="20">20 ml</button>
+                <button type="button" class="chip" data-ml="30">30 ml</button>
+                <button type="button" class="chip" data-ml="50">50 ml</button>
+                <button type="button" class="chip" data-ml="100">100 ml</button>
+              </div>
+            </div>
+
+            <div class="selector-block">
+              <label class="selector-label">Turi</label>
+              <div class="type-chips" id="detail-type-chips">
+                <button type="button" class="chip" data-type="original">Original</button>
+                <button type="button" class="chip active" data-type="dekant">Dekant</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="product-bottom-bar">
+          <div class="price-col">
+            <span class="price-label">Narxi</span>
+            <strong class="price-value" id="detail-price">120 000 so'm</strong>
+          </div>
+          <button type="button" class="btn-gold-pill" id="btn-add-to-cart">Savatga qo'shish</button>
+        </div>
+      </section>
+
+      <!-- 06 SEVIMLILAR -->
+      <section class="screen has-nav" id="screen-favorites" aria-label="Sevimlilar">
+        <header class="sub-header">
+          <button type="button" class="back-btn" data-back="screen-home" aria-label="Orqaga">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><path d="m15 18-6-6 6-6"/></svg>
+          </button>
+          <h1 class="sub-header-title">Sevimlilar</h1>
+          <span class="header-spacer"></span>
+        </header>
+
+        <div class="screen-scroll">
+          <div class="vertical-list" id="favorites-list"></div>
+        </div>
+      </section>
+
+      <!-- 07 SAVAT -->
+      <section class="screen has-nav" id="screen-cart" aria-label="Savat">
+        <header class="sub-header">
+          <button type="button" class="back-btn" data-back="screen-home" aria-label="Orqaga">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><path d="m15 18-6-6 6-6"/></svg>
+          </button>
+          <h1 class="sub-header-title">Savat</h1>
+          <span class="header-spacer"></span>
+        </header>
+
+        <div class="screen-scroll">
+          <div class="vertical-list" id="cart-list"></div>
+        </div>
+
+        <div class="cart-summary-bar" id="cart-summary-bar">
+          <div class="cart-total-row">
+            <span>Jami</span>
+            <strong id="cart-total-price">0 so'm</strong>
+          </div>
+          <button type="button" class="btn-gold-pill full-width" id="btn-go-checkout">Rasmiylashtirish</button>
+        </div>
+      </section>
+
+      <!-- 08 BUYURTMA -->
+      <section class="screen" id="screen-checkout" aria-label="Buyurtma">
+        <header class="sub-header">
+          <button type="button" class="back-btn" data-back="screen-cart" aria-label="Orqaga">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><path d="m15 18-6-6 6-6"/></svg>
+          </button>
+          <h1 class="sub-header-title">Buyurtma</h1>
+          <span class="header-spacer"></span>
+        </header>
+
+        <div class="screen-scroll">
+          <form id="checkout-form" class="checkout-form">
+            <div class="input-group">
+              <input type="text" id="order-name" class="pill-input" placeholder="Ism" required>
+            </div>
+            <div class="input-group">
+              <input type="tel" id="order-phone" class="pill-input" placeholder="Telefon raqam" required>
+            </div>
+            <div class="input-group">
+              <input type="text" id="order-city" class="pill-input" placeholder="Shahar" value="Toshkent" required>
+            </div>
+            <div class="input-group">
+              <input type="text" id="order-address" class="pill-input" placeholder="Manzil" required>
+            </div>
+            <div class="input-group">
+              <input type="text" id="order-note" class="pill-input" placeholder="Izoh">
+            </div>
+
+            <div class="checkout-total-row">
+              <strong>Jami: <span id="checkout-total-price">0 so'm</span></strong>
+            </div>
+
+            <button type="submit" class="btn-gold-pill full-width" id="btn-submit-order">Telegram orqali buyurtma</button>
+          </form>
+        </div>
+      </section>
+
+      <!-- 09 PROFIL -->
+      <section class="screen has-nav" id="screen-profile" aria-label="Profil">
+        <header class="sub-header">
+          <button type="button" class="back-btn" data-back="screen-home" aria-label="Orqaga">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><path d="m15 18-6-6 6-6"/></svg>
+          </button>
+          <h1 class="sub-header-title">Profil</h1>
+          <span class="header-spacer"></span>
+        </header>
+
+        <div class="screen-scroll">
+          <div class="profile-card">
+            <div class="profile-avatar" id="profile-avatar">A</div>
+            <div class="profile-meta">
+              <strong id="profile-name">Mehmon</strong>
+              <span id="profile-phone" class="profile-phone-sub"></span>
+            </div>
+          </div>
+
+          <div class="profile-menu">
+            <button type="button" class="profile-menu-item" id="menu-my-orders">
+              <span>Buyurtmalarim</span>
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg>
+            </button>
+            <button type="button" class="profile-menu-item" id="menu-my-addresses">
+              <span>Manzillarim</span>
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg>
+            </button>
+            <button type="button" class="profile-menu-item" id="menu-language">
+              <span>Til: O'zbekcha</span>
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg>
+            </button>
+            <button type="button" class="profile-menu-item" id="menu-theme-toggle">
+              <span id="theme-menu-label">Mavzu: yorug' / tungi</span>
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg>
+            </button>
+            <a class="profile-menu-item" href="https://t.me/attar_alii" target="_blank" rel="noopener">
+              <span>Yordam (Telegram)</span>
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg>
+            </a>
+          </div>
+        </div>
+      </section>
+
+      <!-- BOTTOM NAVIGATION BAR -->
+      <nav class="bottom-nav" id="bottom-nav" aria-label="Asosiy navigatsiya" hidden>
+        <button type="button" class="nav-item active" data-target="screen-home">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-9.5Z"/></svg>
+          <span>Asosiy</span>
+        </button>
+        <button type="button" class="nav-item" data-target="screen-catalog">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+          <span>Katalog</span>
+        </button>
+        <button type="button" class="nav-item" data-target="screen-favorites">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 21s-7-4.5-9.5-9C.5 8.5 2.5 4.5 6.5 4.5c2.2 0 4 1.2 5.5 3 1.5-1.8 3.3-3 5.5-3 4 0 6 4 4 7.5-2.5 4.5-9.5 9-9.5 9Z"/></svg>
+          <span>Sevimli</span>
+        </button>
+        <button type="button" class="nav-item" data-target="screen-cart">
+          <span class="nav-icon-wrap">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 7h12l1 13H5L6 7Z"/><path d="M9 7a3 3 0 0 1 6 0"/></svg>
+            <span class="nav-badge" id="cart-badge" hidden>0</span>
+          </span>
+          <span>Savat</span>
+        </button>
+        <button type="button" class="nav-item" data-target="screen-profile">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-3.5 3.6-6 8-6s8 2.5 8 6"/></svg>
+          <span>Profil</span>
+        </button>
+      </nav>
+
+      <!-- TOAST NOTIFICATION -->
+      <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
     </div>
-    <div class="toast" id="toast" role="status" aria-live="polite"></div>
   </body>
 </html>
