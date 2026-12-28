@@ -471,13 +471,14 @@
     box.scrollTop = box.scrollHeight;
 
     try {
+      const langMap = { "O'zbekcha": "uz", "Русский": "ru", "English": "en" };
       const res = await fetch("/api/chat", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           "X-Telegram-Init-Data": tg?.initData || "",
         },
-        body: JSON.stringify({ message: q }),
+        body: JSON.stringify({ message: q, language: langMap[state.lang] || "uz" }),
       });
       const data = await res.json();
       const reply = data.reply || data.answer || data.message || data.text;
@@ -510,6 +511,17 @@
     });
     openModal("modal-admin");
   };
+
+  document.getElementById("admin-prod-file")?.addEventListener("change", (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    document.getElementById("admin-file-label").textContent = file.name;
+    const reader = new FileReader();
+    reader.onload = () => {
+      document.getElementById("admin-prod-img").value = String(reader.result || "/assets/products/14.webp");
+    };
+    reader.readAsDataURL(file);
+  });
 
   document.getElementById("admin-product-form")?.addEventListener("submit", (e) => {
     e.preventDefault();
@@ -768,6 +780,30 @@
     openModal("modal-info");
   });
 
+  document.getElementById("profile-edit-trigger")?.addEventListener("click", () => {
+    document.getElementById("modal-info-title").textContent = "Profilni tahrirlash";
+    const body = document.getElementById("modal-info-body");
+    body.innerHTML = `
+      <form id="profile-edit-form" class="admin-form">
+        <input type="text" id="prof-edit-name" class="pill-input" placeholder="Ismingiz" value="${state.user.name || ""}" required>
+        <input type="tel" id="prof-edit-phone" class="pill-input" placeholder="+998 __ ___ __ __" value="${state.user.phone || ""}">
+        <button type="submit" class="btn-gold-pill full-width">Saqlash</button>
+      </form>
+    `;
+    openModal("modal-info");
+    document.getElementById("profile-edit-form")?.addEventListener("submit", (ev) => {
+      ev.preventDefault();
+      state.user = {
+        name: document.getElementById("prof-edit-name").value.trim() || "Mehmon",
+        phone: document.getElementById("prof-edit-phone").value.trim(),
+      };
+      localStorage.setItem("ma_user", JSON.stringify(state.user));
+      renderProfile();
+      closeModal("modal-info");
+      showToast("Profil saqlandi");
+    });
+  });
+
   document.getElementById("menu-admin-panel")?.addEventListener("click", () => {
     if (!state.isAdmin) {
       showToast("Faqat adminlar uchun!");
@@ -820,7 +856,7 @@
     }
   };
 
-  // Init
+  // Init & Auto-login
   applyTheme(state.theme);
   saveCart();
   renderHome();
@@ -828,4 +864,14 @@
   renderSeasonParticles();
   loadBackendProducts();
   checkAdminAccess();
+
+  const savedUserRaw = localStorage.getItem("ma_user");
+  const tgUser = tg && tg.initDataUnsafe && tg.initDataUnsafe.user;
+  if (savedUserRaw) {
+    navigate("screen-home");
+  } else if (tgUser) {
+    state.user = { name: tgUser.first_name || "Telegram", phone: "" };
+    localStorage.setItem("ma_user", JSON.stringify(state.user));
+    navigate("screen-home");
+  }
 })();

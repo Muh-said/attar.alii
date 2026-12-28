@@ -258,12 +258,13 @@
         </header>
 
         <div class="screen-scroll">
-          <div class="profile-card">
+          <div class="profile-card" id="profile-edit-trigger" style="cursor:pointer;">
             <div class="profile-avatar" id="profile-avatar">A</div>
             <div class="profile-meta">
               <strong id="profile-name">Mehmon</strong>
               <span id="profile-phone" class="profile-phone-sub"></span>
             </div>
+            <span style="margin-left:auto;font-size:12px;color:var(--gold-solid);font-weight:700;">Tahrirlash</span>
           </div>
 
           <div class="profile-menu">
@@ -377,7 +378,11 @@
           <form id="admin-product-form" class="admin-form">
             <input type="hidden" id="admin-edit-id">
             <input type="text" id="admin-prod-name" class="pill-input" placeholder="Mahsulot nomi" required>
-            <input type="text" id="admin-prod-img" class="pill-input" placeholder="Rasm URL (masalan: /assets/products/14.webp)">
+            <label class="pill-input" style="display:flex;align-items:center;justify-content:space-between;cursor:pointer;">
+              <span id="admin-file-label">Rasm tanlash (fayldan)</span>
+              <input type="file" id="admin-prod-file" accept="image/*" hidden>
+            </label>
+            <input type="hidden" id="admin-prod-img" value="/assets/products/14.webp">
             <textarea id="admin-prod-desc" class="pill-input" rows="2" placeholder="Izoh (hid notalari)"></textarea>
             <div class="admin-volumes">
               <p class="selector-label">Mavjud hajmlar va narxlar (so'm):</p>
