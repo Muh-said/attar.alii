@@ -494,6 +494,9 @@
     document.getElementById("admin-form-title").textContent = product ? "Mahsulotni tahrirlash" : "Mahsulot qo'shish";
     document.getElementById("admin-edit-id").value = product ? product.id : "";
     document.getElementById("admin-prod-name").value = product ? product.name : "";
+    if (document.getElementById("admin-prod-category")) {
+      document.getElementById("admin-prod-category").value = product ? (product.category || "all") : "all";
+    }
     document.getElementById("admin-prod-img").value = product ? product.image : "/assets/products/14.webp";
     document.getElementById("admin-prod-desc").value = product ? product.description : "";
 
@@ -534,6 +537,7 @@
     e.preventDefault();
     const editId = document.getElementById("admin-edit-id").value;
     const name = document.getElementById("admin-prod-name").value.trim();
+    const category = document.getElementById("admin-prod-category")?.value || "all";
     const image = document.getElementById("admin-prod-img").value.trim() || "/assets/products/14.webp";
     const description = document.getElementById("admin-prod-desc").value.trim() || "Extra Original Parfum.";
 
@@ -555,6 +559,7 @@
       const target = state.products.find((p) => p.id === editId);
       if (target) {
         target.name = name;
+        target.category = category;
         target.image = image;
         target.description = description;
         target.prices = prices;
@@ -566,7 +571,7 @@
         name,
         image,
         description,
-        category: "all",
+        category,
         type: "dekant",
         prices,
         outOfStock: false,
@@ -718,7 +723,7 @@
     localStorage.setItem("ma_orders", JSON.stringify(state.orders));
 
     try {
-      await fetch("/api/customer/orders", {
+      await fetch("/api/orders", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -763,10 +768,62 @@
     renderSeasonParticles();
   });
 
+  const I18N = {
+    "O'zbekcha": {
+      start: "Boshlash", search: "Atir qidirish...", popular: "Mashhurlar", all: "Barchasi",
+      catalog: "Katalog", favs: "Sevimlilar", cart: "Savat", order: "Buyurtma", profile: "Profil",
+      addCart: "Savatga qo'shish", checkout: "Rasmiylashtirish", sendOrder: "Telegram orqali buyurtma",
+      pickup: "Olib ketish", sendLoc: "Joylashuvni yuborish",
+      navHome: "Asosiy", navCat: "Katalog", navFav: "Sevimli", navCart: "Savat", navProf: "Profil",
+    },
+    "Кириллча": {
+      start: "Бошлаш", search: "Атир қидириш...", popular: "Машҳурлар", all: "Барчаси",
+      catalog: "Каталог", favs: "Севимлилар", cart: "Сават", order: "Буюртма", profile: "Профил",
+      addCart: "Саватга қўшиш", checkout: "Расмийлаштириш", sendOrder: "Telegram орқали буюртма",
+      pickup: "Олиб кетиш", sendLoc: "Жойлашувни юбориш",
+      navHome: "Асосий", navCat: "Каталог", navFav: "Севимли", navCart: "Сават", navProf: "Профил",
+    },
+    "Русский": {
+      start: "Начать", search: "Поиск аромата...", popular: "Популярные", all: "Все",
+      catalog: "Каталог", favs: "Избранное", cart: "Корзина", order: "Заказ", profile: "Профиль",
+      addCart: "В корзину", checkout: "Оформить", sendOrder: "Заказать через Telegram",
+      pickup: "Самовывоз", sendLoc: "Отправить локацию",
+      navHome: "Главная", navCat: "Каталог", navFav: "Избранное", navCart: "Корзина", navProf: "Профиль",
+    },
+    "English": {
+      start: "Get Started", search: "Search perfume...", popular: "Popular", all: "All",
+      catalog: "Catalog", favs: "Favorites", cart: "Cart", order: "Order", profile: "Profile",
+      addCart: "Add to Cart", checkout: "Checkout", sendOrder: "Order via Telegram",
+      pickup: "Pickup", sendLoc: "Send Location",
+      navHome: "Home", navCat: "Catalog", navFav: "Favorites", navCart: "Cart", navProf: "Profile",
+    },
+  };
+
+  const applyTranslations = () => {
+    const t = I18N[state.lang] || I18N["O'zbekcha"];
+    const set = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
+    set("btn-splash-start", t.start);
+    const search = document.getElementById("home-search");
+    if (search) search.placeholder = t.search;
+    const pop = document.querySelector("#screen-home .section-title");
+    if (pop) pop.textContent = t.popular;
+    set("btn-see-all-popular", t.all);
+    set("btn-add-to-cart", t.addCart);
+    set("btn-go-checkout", t.checkout);
+    set("btn-submit-order", t.sendOrder);
+    set("btn-delivery-pickup", t.pickup);
+    set("btn-delivery-location", t.sendLoc);
+    const navLabels = [t.navHome, t.navCat, t.navFav, t.navCart, t.navProf];
+    document.querySelectorAll(".bottom-nav .nav-item span:last-child").forEach((el, i) => {
+      if (navLabels[i]) el.textContent = navLabels[i];
+    });
+  };
+
   document.getElementById("menu-language")?.addEventListener("click", () => {
     const langs = ["O'zbekcha", "Кириллча", "Русский", "English"];
     state.lang = langs[(langs.indexOf(state.lang) + 1) % langs.length];
     localStorage.setItem("ma_lang", state.lang);
+    applyTranslations();
     renderProfile();
     showToast(`Til: ${state.lang}`);
   });
@@ -870,6 +927,7 @@
 
   // Init & Auto-login
   applyTheme(state.theme);
+  applyTranslations();
   saveCart();
   renderHome();
   renderCatalog();
