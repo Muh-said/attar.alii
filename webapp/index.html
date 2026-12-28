@@ -36,15 +36,7 @@
       <!-- Subtle Snow Particles -->
       <div class="snow-layer" id="snow-layer" aria-hidden="true"></div>
 
-      <!-- AI Assistant Button (Bottom-Right) -->
-      <button type="button" class="ai-fab" id="btn-open-ai" aria-label="AI Maslahatchi (Groq)" title="AttarAli AI Maslahatchi">
-        <svg viewBox="0 0 36 36" width="28" height="28" aria-hidden="true">
-          <circle cx="18" cy="18" r="16" fill="url(#goldBottle)"/>
-          <path d="M12 15.5a6 6 0 0 1 12 0c0 2.5-1.5 4.2-3.5 5v2h-5v-2c-2-.8-3.5-2.5-3.5-5Z" fill="#241a08"/>
-          <circle cx="15.5" cy="15" r="1.2" fill="#f6e2a1"/>
-          <circle cx="20.5" cy="15" r="1.2" fill="#f6e2a1"/>
-        </svg>
-      </button>
+      <!-- Seasonal Garland (Qish) / Ramazon / Kuz / Yoz -->
 
       <!-- 01 SPLASH SCREEN -->
       <section class="screen active" id="screen-splash" aria-label="Splash">
@@ -292,7 +284,7 @@
               <span>Admin panel</span>
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg>
             </button>
-            <a class="profile-menu-item" href="https://t.me/attar_alii" target="_blank" rel="noopener">
+            <a class="profile-menu-item" href="https://t.me/m777said" target="_blank" rel="noopener">
               <span>Yordam (Telegram)</span>
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg>
             </a>
@@ -378,10 +370,13 @@
           <form id="admin-product-form" class="admin-form">
             <input type="hidden" id="admin-edit-id">
             <input type="text" id="admin-prod-name" class="pill-input" placeholder="Mahsulot nomi" required>
-            <label class="pill-input" style="display:flex;align-items:center;justify-content:space-between;cursor:pointer;">
-              <span id="admin-file-label">Rasm tanlash (fayldan)</span>
-              <input type="file" id="admin-prod-file" accept="image/*" hidden>
-            </label>
+            <div style="display:flex;gap:8px;align-items:center;">
+              <label class="pill-input" style="flex:1;display:flex;align-items:center;justify-content:space-between;cursor:pointer;">
+                <span id="admin-file-label">Rasm tanlash (fayldan)</span>
+                <input type="file" id="admin-prod-file" accept="image/*" hidden>
+              </label>
+              <button type="button" class="admin-mini-btn danger" id="btn-admin-del-img" style="padding:12px 14px;border-radius:14px;">O'chirish</button>
+            </div>
             <input type="hidden" id="admin-prod-img" value="/assets/products/14.webp">
             <textarea id="admin-prod-desc" class="pill-input" rows="2" placeholder="Izoh (hid notalari)"></textarea>
             <div class="admin-volumes">

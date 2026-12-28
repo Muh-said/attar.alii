@@ -69,7 +69,7 @@
     deliveryMode: "pickup",
     deliveryLocation: "Olib ketish",
     naborSelection: [],
-    isAdmin: localStorage.getItem("ma_admin") === "1",
+    isAdmin: false,
     orders: JSON.parse(localStorage.getItem("ma_orders") || "[]"),
   };
 
@@ -471,7 +471,7 @@
     box.scrollTop = box.scrollHeight;
 
     try {
-      const langMap = { "O'zbekcha": "uz", "Русский": "ru", "English": "en" };
+      const langMap = { "O'zbekcha": "uz", "Кириллча": "uz-Cyrl", "Русский": "ru", "English": "en" };
       const res = await fetch("/api/chat", {
         method: "POST",
         headers: {
@@ -521,6 +521,13 @@
       document.getElementById("admin-prod-img").value = String(reader.result || "/assets/products/14.webp");
     };
     reader.readAsDataURL(file);
+  });
+
+  document.getElementById("btn-admin-del-img")?.addEventListener("click", () => {
+    document.getElementById("admin-prod-img").value = "/assets/products/14.webp";
+    document.getElementById("admin-prod-file").value = "";
+    document.getElementById("admin-file-label").textContent = "Rasm tanlash (fayldan)";
+    showToast("Rasm o'chirildi");
   });
 
   document.getElementById("admin-product-form")?.addEventListener("submit", (e) => {
@@ -698,6 +705,8 @@
     const payload = {
       customer_name: state.user.name || "Mehmon",
       phone: state.user.phone || "",
+      delivery_type: state.deliveryMode === "location" ? "delivery" : "pickup",
+      payment_method: "cash",
       address: state.deliveryLocation,
       note: document.getElementById("order-note").value.trim(),
       items: state.cart,
@@ -711,7 +720,10 @@
     try {
       await fetch("/api/customer/orders", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "X-Telegram-Init-Data": tg?.initData || "",
+        },
         body: JSON.stringify(payload),
       });
     } catch {
@@ -752,7 +764,7 @@
   });
 
   document.getElementById("menu-language")?.addEventListener("click", () => {
-    const langs = ["O'zbekcha", "Русский", "English"];
+    const langs = ["O'zbekcha", "Кириллча", "Русский", "English"];
     state.lang = langs[(langs.indexOf(state.lang) + 1) % langs.length];
     localStorage.setItem("ma_lang", state.lang);
     renderProfile();
