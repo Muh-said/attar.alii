@@ -19,10 +19,7 @@ from bot.orders import Order
 load_dotenv()
 
 SHEETS_API = "https://sheets.googleapis.com/v4/spreadsheets"
-DEFAULT_WEBHOOK_URL = (
-    "https://script.google.com/macros/s/AKfycbwxK4HxCJg5jFxAwPQNq-jE9UErf_2_xaPMdKY5Czi72qNPfOi25IwJMDegqLF446_kng/exec"
-).strip()
-SHEET_WEBHOOK_URL = (os.getenv("GOOGLE_SHEETS_WEBHOOK_URL") or DEFAULT_WEBHOOK_URL).strip()
+SHEET_WEBHOOK_URL = os.getenv("GOOGLE_SHEETS_WEBHOOK_URL", "").strip()
 SALE_SELLER = os.getenv("SALE_SELLER_NAME", "Telegram bot").strip() or "Telegram bot"
 SCOPES = ["https://www.googleapis.com/auth/spreadsheets"]
 TASHKENT = ZoneInfo("Asia/Tashkent")

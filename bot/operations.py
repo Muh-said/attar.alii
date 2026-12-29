@@ -142,7 +142,7 @@ async def _notify_customer(
     bot: Bot, order: dict[str, Any], status: str, database_path: Path
 ) -> None:
     customer_id = order.get("customer_telegram_id")
-    if not isinstance(customer_id, int):
+    if not isinstance(customer_id, int) or customer_id <= 0:
         return
     profile = get_customer_by_telegram(database_path, customer_id)
     language = str(profile.get("language", "uz")) if profile else "uz"

@@ -37,7 +37,7 @@ def build_greeting_message(
     greetings = {
         "morning": "Доброе утро" if russian else "Xayrli tong",
         "day": "Добрый день" if russian else "Xayrli kun",
-        "night": "Доброй ночи" if russian else "Xayrli tun",
+        "night": "Доброй ночи" if russian else "Xayrli kech",
     }
     display_name = html.escape(name.strip(), quote=False)
     salutation = f"{greetings[period]}, {display_name}!" if display_name else f"{greetings[period]}!"

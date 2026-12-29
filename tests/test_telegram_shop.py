@@ -23,12 +23,13 @@ from bot.business_hours import closed_message
 from bot.greetings import build_greeting_message, greeting_period
 from bot.geocoding import reverse_geocode
 from bot.keyboards import main_menu_keyboard
-from bot.main import InvalidInitData, api_admin_analytics, api_admin_create_product, api_admin_delete_product, api_admin_send_view_report, api_admin_update_product, api_admin_users, api_config, api_create_order, api_new_products, api_product_image, api_products, api_record_product_views, import_channel_product_message, import_forwarded_channel_product, normalize_phone, save_and_notify_order, show_menu, validate_telegram_init_data, version_webapp_url
+from bot.main import InvalidInitData, api_admin_analytics, api_admin_create_product, api_admin_delete_product, api_admin_send_view_report, api_admin_update_product, api_admin_users, api_config, api_create_order, api_new_products, api_product_image, api_products, api_record_product_views, import_channel_product_message, import_forwarded_channel_product, normalize_phone, save_and_notify_guest_order, save_and_notify_order, show_menu, validate_telegram_init_data, version_webapp_url
 from bot.main import _CHAT_REQUESTS, api_chat
 from bot.main import api_admin_assign_order, api_admin_orders, api_customer_language, api_customer_order, api_customer_orders, api_courier_claim, api_courier_location, api_courier_orders, api_courier_status
 from bot.main import RegistrationState
 from bot.notifications import notify_admin
 from bot.orders import build_order, format_delivery_address
+from bot.operations import notify_customer_order_status
 from bot.order_store import add_admin, create_product, deactivate_product, get_customer_by_telegram, get_products, is_admin, link_customer_phone, list_customer_orders, list_removable_admins, remove_admin, save_order, set_customer_name, set_product_availability, upsert_channel_product
 from bot.order_store import add_courier, get_customer_order, get_delivery_order, set_customer_language
 from bot.telegram_shop import (
@@ -830,6 +831,70 @@ class WebProfileApiTests(unittest.IsolatedAsyncioTestCase):
 
 
 class WebOrderApiTests(unittest.IsolatedAsyncioTestCase):
+    async def test_guest_order_status_does_not_message_telegram_id_zero(self):
+        bot = SimpleNamespace(send_message=AsyncMock())
+
+        await notify_customer_order_status(
+            bot, {"customer_telegram_id": 0, "order_id": "GUEST1"}, "confirmed", Path("unused")
+        )
+
+        bot.send_message.assert_not_awaited()
+
+    async def test_unsigned_website_order_uses_guest_order_handler(self):
+        request = SimpleNamespace(
+            app={"bot": SimpleNamespace()},
+            headers={},
+            json=AsyncMock(return_value={"items": []}),
+        )
+
+        with patch("bot.main.save_and_notify_guest_order", new=AsyncMock(
+            return_value=("GUEST1", 250000, True, False)
+        )) as guest_handler:
+            response = await api_create_order(request)
+
+        self.assertEqual(response.status, 200)
+        guest_handler.assert_awaited_once()
+        self.assertTrue(json.loads(response.text)["admin_notified"])
+
+    async def test_guest_order_is_server_priced_and_notified(self):
+        product_id = next(iter(PRODUCTS))
+        payload = {
+            "items": [{"id": product_id, "size_ml": 10, "quantity": 1}],
+            "name": "Web customer", "phone": "+998901234567",
+            "fulfillment": "pickup", "payment_method": "on_receipt",
+            "address": "", "note": "", "idempotency_key": "guest-test",
+        }
+        with TemporaryDirectory() as temp_dir:
+            database_path = Path(temp_dir) / "guest.sqlite3"
+            with patch("bot.main.DATABASE_PATH", database_path), \
+                 patch("bot.main.ADMIN_CHAT_ID", "9001"), \
+                 patch("bot.main.get_products", return_value=PRODUCTS), \
+                 patch("bot.main.closed_message", return_value=None), \
+                 patch("bot.main.schedule_post_order_tasks"), \
+                 patch("bot.main.notify_admin", new=AsyncMock(return_value=True)) as notifier:
+                order_id, total, notified, invoice_sent = await save_and_notify_guest_order(
+                    SimpleNamespace(), payload
+                )
+
+            self.assertTrue(order_id)
+            self.assertEqual(total, PRODUCTS[product_id]["prices"]["10"])
+            self.assertTrue(notified)
+            self.assertFalse(invoice_sent)
+            self.assertIsNone(notifier.await_args.args[4])
+
+    async def test_unsigned_guest_cannot_request_telegram_payment(self):
+        request = SimpleNamespace(
+            app={"bot": SimpleNamespace()},
+            headers={},
+            json=AsyncMock(return_value={"payment_method": "telegram"}),
+        )
+
+        with patch("bot.main.save_and_notify_guest_order", new=AsyncMock()) as guest_handler:
+            response = await api_create_order(request)
+
+        self.assertEqual(response.status, 400)
+        guest_handler.assert_not_awaited()
+
     async def test_order_notification_failure_is_not_reported_as_success(self):
         request = SimpleNamespace(
             app={"bot": SimpleNamespace()},
@@ -1214,6 +1279,16 @@ class AdminNotificationTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("123", caption)
         self.assertIsNotNone(bot.send_photo.await_args.kwargs["reply_markup"])
         bot.send_message.assert_not_awaited()
+
+    async def test_website_order_notification_has_no_fake_telegram_profile(self):
+        bot = AsyncMock()
+
+        sent = await notify_admin(bot, "9001", "WEB1", self.make_order(), None)
+
+        self.assertTrue(sent)
+        caption = bot.send_photo.await_args.kwargs["caption"]
+        self.assertIn("веб-сайт орқали", caption)
+        self.assertNotIn("tg://user?id=None", caption)
 
     async def test_admin_gets_profile_link_when_user_has_no_username(self):
         bot = AsyncMock()

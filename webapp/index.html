@@ -16,27 +16,9 @@
   </head>
   <body>
     <div class="app-viewport">
-      <!-- Seasonal Garland (Qish) / Ramazon / Kuz / Yoz -->
-      <div class="garland" id="season-garland" aria-hidden="true">
-        <svg viewBox="0 0 390 28" preserveAspectRatio="none" class="garland-svg">
-          <path d="M0,4 Q48,18 97,6 T195,6 T292,6 T390,4" fill="none" stroke="rgba(160,120,55,0.45)" stroke-width="1.5"/>
-          <circle cx="24" cy="10" r="4" class="bulb bulb-red"/>
-          <circle cx="62" cy="14" r="4" class="bulb bulb-gold"/>
-          <circle cx="97" cy="6" r="4" class="bulb bulb-green"/>
-          <circle cx="136" cy="12" r="4" class="bulb bulb-red"/>
-          <circle cx="172" cy="14" r="4" class="bulb bulb-gold"/>
-          <circle cx="212" cy="9" r="4" class="bulb bulb-green"/>
-          <circle cx="252" cy="13" r="4" class="bulb bulb-red"/>
-          <circle cx="292" cy="6" r="4" class="bulb bulb-gold"/>
-          <circle cx="332" cy="12" r="4" class="bulb bulb-green"/>
-          <circle cx="368" cy="8" r="4" class="bulb bulb-red"/>
-        </svg>
-      </div>
+      <canvas id="snow-canvas" aria-hidden="true"></canvas>
 
-      <!-- Subtle Snow Particles -->
-      <div class="snow-layer" id="snow-layer" aria-hidden="true"></div>
 
-      <!-- Seasonal Garland (Qish) / Ramazon / Kuz / Yoz -->
 
       <!-- 01 SPLASH SCREEN -->
       <section class="screen active" id="screen-splash" aria-label="Splash">
@@ -106,6 +88,7 @@
             <button type="button" class="chip active" data-category="all">Hammaga</button>
             <button type="button" class="chip" data-category="men">Erkaklar</button>
             <button type="button" class="chip" data-category="women">Ayollar</button>
+            <button type="button" class="chip" data-category="light">Light attars</button>
           </div>
         </div>
       </section>
@@ -121,6 +104,8 @@
         </header>
 
         <div class="screen-scroll">
+          <button type="button" class="btn-gold-pill full-width" id="btn-open-advisor">Attar advisor</button>
+          <div class="category-chips" id="catalog-light-filter"><button type="button" class="chip active" data-light="all">Hammaga</button><button type="button" class="chip" data-light="light">Light attars</button></div>
           <div class="product-grid-2" id="catalog-grid"></div>
         </div>
       </section>
@@ -272,11 +257,11 @@
               <span>Til: O'zbekcha</span>
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg>
             </button>
-            <button type="button" class="profile-menu-item" id="menu-theme-toggle">
+            <button type="button" class="profile-menu-item" id="menu-theme-toggle" hidden>
               <span id="theme-menu-label">Mavzu: yorug' / tungi</span>
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg>
             </button>
-            <button type="button" class="profile-menu-item" id="menu-season-toggle">
+            <button type="button" class="profile-menu-item" id="menu-season-toggle" hidden>
               <span id="season-menu-label">Mavsum: Avto</span>
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg>
             </button>
@@ -319,6 +304,14 @@
         </button>
       </nav>
 
+      <!-- PRODUCT DETAIL OVERLAY -->
+      <div class="modal-backdrop" id="product-detail-overlay" hidden>
+        <div class="modal-sheet">
+          <div class="modal-head"><h2 class="brand-serif" id="product-detail-title">Atir</h2><button type="button" class="modal-close" data-close="product-detail-overlay">✕</button></div>
+          <button type="button" class="btn-gold-pill full-width" id="product-detail-add">Savatchaga qo'shish</button>
+        </div>
+      </div>
+
       <!-- NABOR MODAL -->
       <div class="modal-backdrop" id="modal-nabor" hidden>
         <div class="modal-sheet">
@@ -349,6 +342,22 @@
         </div>
       </div>
 
+      <!-- ATTAR ADVISOR MODAL -->
+      <div class="modal-backdrop" id="modal-advisor" hidden>
+        <div class="modal-sheet">
+          <div class="modal-head">
+            <h2 class="brand-serif">Attar advisor</h2>
+            <button type="button" class="modal-close" data-close="modal-advisor">✕</button>
+          </div>
+          <form id="advisor-form" class="admin-form">
+            <select id="advisor-gender" class="pill-input"><option value="men">Erkak / Man</option><option value="women">Ayol / Woman</option></select>
+            <select id="advisor-occasion" class="pill-input"><option value="wedding">Wedding / To'y</option><option value="visiting">Visiting / Tashrif</option><option value="work">Work / Ish</option><option value="daily">Daily / Kundalik</option><option value="gift">Gift / Sovg'a</option><option value="light">Light / Yengil</option></select>
+            <button type="submit" class="btn-gold-pill full-width">Topish</button>
+          </form>
+          <div class="modal-body-scroll" id="advisor-result"></div>
+        </div>
+      </div>
+
       <!-- ORDERS / INFO MODAL -->
       <div class="modal-backdrop" id="modal-info" hidden>
         <div class="modal-sheet">
@@ -375,6 +384,7 @@
               <option value="men">Erkaklar</option>
               <option value="women">Ayollar</option>
             </select>
+            <label class="pill-input" style="display:flex;align-items:center;gap:8px;"><input type="checkbox" id="admin-prod-light"> Light attar</label>
             <div style="display:flex;gap:8px;align-items:center;">
               <label class="pill-input" style="flex:1;display:flex;align-items:center;justify-content:space-between;cursor:pointer;">
                 <span id="admin-file-label">Rasm tanlash (fayldan)</span>

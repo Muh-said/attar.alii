@@ -185,7 +185,7 @@ def build_order(
         raise InvalidOrder("Olib ketish yoki yetkazib berishni tanlang.")
     if not isinstance(address, str) or len(address) > 250:
         raise InvalidOrder("Manzil juda uzun.")
-    if fulfillment == "delivery" and not address.strip():
+    if fulfillment == "delivery" and not address.strip() and lat is None and lng is None:
         raise InvalidOrder("Yetkazib berish manzilini kiriting.")
     if (lat is None) != (lng is None):
         raise InvalidOrder("Joylashuv koordinatalari to'liq emas.")

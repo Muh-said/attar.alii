@@ -593,7 +593,7 @@ async def receive_address_text(message: Message, state: FSMContext) -> None:
 async def confirm_customer_location(callback: CallbackQuery, state: FSMContext) -> None:
     await callback.answer()
     if isinstance(callback.message, Message):
-        await ask_for_house_number(callback.message, state)
+        await ask_for_order_note(callback.message, state)
 
 
 @router.callback_query(F.data == "shop:location:retry")
@@ -710,13 +710,16 @@ async def place_order(
     data = await state.get_data()
     order_address = ""
     if data.get("fulfillment") == "delivery":
-        order_address = (
-            str(data.get("address", ""))
-            if data.get("saved_address_selected")
-            else format_delivery_address(
-                str(data.get("address", "")), str(data.get("house_number", ""))
+        if data.get("lat") is not None and data.get("lng") is not None:
+            order_address = str(data.get("address", "")).strip()
+        else:
+            order_address = (
+                str(data.get("address", ""))
+                if data.get("saved_address_selected")
+                else format_delivery_address(
+                    str(data.get("address", "")), str(data.get("house_number", ""))
+                )
             )
-        )
     payload: dict[str, Any] = {
         "items": [
             {"id": variant.rsplit(":", 1)[0], "size_ml": int(variant.rsplit(":", 1)[1]), "quantity": quantity}

@@ -153,6 +153,14 @@ def ensure_schema(connection: sqlite3.Connection) -> None:
     connection.execute(
         "CREATE TABLE IF NOT EXISTS app_migrations (migration_id TEXT PRIMARY KEY, applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)"
     )
+    connection.execute(
+        """CREATE TABLE IF NOT EXISTS app_settings (
+            tenant_id TEXT NOT NULL,
+            key TEXT NOT NULL,
+            value TEXT NOT NULL,
+            PRIMARY KEY(tenant_id, key)
+        )"""
+    )
     user_columns = {row[1] for row in connection.execute("PRAGMA table_info(users)")}
     if "language" not in user_columns:
         connection.execute("ALTER TABLE users ADD COLUMN language TEXT NOT NULL DEFAULT 'uz'")
@@ -165,6 +173,8 @@ def ensure_schema(connection: sqlite3.Connection) -> None:
         connection.execute("ALTER TABLE products ADD COLUMN prices_json TEXT NOT NULL DEFAULT '{}'")
     if "gender" not in product_columns:
         connection.execute("ALTER TABLE products ADD COLUMN gender TEXT NOT NULL DEFAULT ''")
+    if "light_attar" not in product_columns:
+        connection.execute("ALTER TABLE products ADD COLUMN light_attar INTEGER NOT NULL DEFAULT 0")
     catalog_rows = [
         (TENANT_ID, key, value["name"], value["price"], json.dumps(value["prices"]), value["gender"] or "", value["description"], value["image"])
         for key, value in PRODUCTS.items()
@@ -362,6 +372,46 @@ def set_customer_name(database_path: Path, telegram_id: int, name: str) -> None:
         )
 
 
+def set_customer_profile(database_path: Path, telegram_id: int, name: str, phone: str) -> dict[str, object] | None:
+    clean_name = name.strip()
+    clean_phone = phone.strip()
+    if not 1 <= len(clean_name) <= 100 or len(clean_phone) < 9:
+        return None
+    profile = register_customer_from_webapp(database_path, telegram_id, clean_phone, clean_name)
+    if profile is None:
+        return None
+    with closing(sqlite3.connect(database_path)) as connection:
+        ensure_schema(connection)
+        connection.execute(
+            """UPDATE users SET name = ?, phone = ? WHERE id = (
+                 SELECT user_id FROM telegram_links WHERE telegram_id = ? AND tenant_id = ?
+               )""",
+            (clean_name, clean_phone, telegram_id, TENANT_ID),
+        )
+        connection.commit()
+    return get_customer_by_telegram(database_path, telegram_id)
+
+
+def get_app_setting(database_path: Path, key: str, default: str = "") -> str:
+    with closing(sqlite3.connect(database_path)) as connection:
+        ensure_schema(connection)
+        row = connection.execute(
+            "SELECT value FROM app_settings WHERE tenant_id = ? AND key = ?",
+            (TENANT_ID, key),
+        ).fetchone()
+        return str(row[0]) if row else default
+
+
+def set_app_setting(database_path: Path, key: str, value: str) -> None:
+    with closing(sqlite3.connect(database_path)) as connection:
+        ensure_schema(connection)
+        connection.execute(
+            """INSERT INTO app_settings (tenant_id, key, value) VALUES (?, ?, ?)
+               ON CONFLICT(tenant_id, key) DO UPDATE SET value = excluded.value""",
+            (TENANT_ID, key, value),
+        )
+
+
 def register_customer_from_webapp(
     database_path: Path, telegram_id: int, phone: str, name: str
 ) -> dict[str, object] | None:
@@ -490,14 +540,14 @@ def get_products(
     database_path.parent.mkdir(parents=True, exist_ok=True)
     with closing(sqlite3.connect(database_path)) as connection, connection:
         ensure_schema(connection)
-        query = "SELECT product_id, name, price, prices_json, gender, description, photo_file_id, is_available, created_by, created_at FROM products WHERE tenant_id = ?"
+        query = "SELECT product_id, name, price, prices_json, gender, description, photo_file_id, is_available, light_attar, created_by, created_at FROM products WHERE tenant_id = ?"
         if active_only:
             query += " AND is_active = 1"
         if available_only:
             query += " AND is_available = 1"
         rows = connection.execute(query + " ORDER BY created_at, product_id", (TENANT_ID,))
         products = {
-            str(row[0]): {"name": str(row[1]), "price": int(row[2]), "prices": _decode_prices(str(row[3]), int(row[2])), "gender": str(row[4]) or None, "description": str(row[5]), "photo_file_id": str(row[6]), "is_available": bool(row[7]), "created_by": int(row[8]) if row[8] is not None else None, "created_at": str(row[9])}
+            str(row[0]): {"name": str(row[1]), "price": int(row[2]), "prices": _decode_prices(str(row[3]), int(row[2])), "gender": str(row[4]) or None, "description": str(row[5]), "photo_file_id": str(row[6]), "is_available": bool(row[7]), "light_attar": bool(row[8]), "created_by": int(row[9]) if row[9] is not None else None, "created_at": str(row[10])}
             for row in rows
         }
         with _PRODUCT_CACHE_LOCK:
@@ -635,6 +685,7 @@ def create_product(
     database_path: Path, name: str, price: int, description: str,
     photo_file_id: str, created_by: int,
     prices: dict[str, int] | None = None, gender: str | None = None,
+    light_attar: bool = False,
 ) -> str:
     product_id = uuid.uuid4().hex[:12]
     product_prices = prices or {"10": price}
@@ -642,9 +693,9 @@ def create_product(
     with closing(sqlite3.connect(database_path)) as connection, connection:
         ensure_schema(connection)
         connection.execute(
-            """INSERT INTO products (tenant_id, product_id, name, price, prices_json, gender, description, photo_file_id, created_by)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-            (TENANT_ID, product_id, name, base_price, json.dumps(product_prices), gender or "", description, photo_file_id, created_by),
+            """INSERT INTO products (tenant_id, product_id, name, price, prices_json, gender, description, photo_file_id, created_by, light_attar)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (TENANT_ID, product_id, name, base_price, json.dumps(product_prices), gender or "", description, photo_file_id, created_by, int(light_attar)),
         )
     invalidate_product_cache(database_path)
     return product_id
@@ -701,7 +752,7 @@ def upsert_channel_product(
 
 
 def update_product(database_path: Path, product_id: str, field: str, value: str | int) -> bool:
-    if field not in {"name", "price", "prices", "gender", "description", "photo_file_id"}:
+    if field not in {"name", "price", "prices", "gender", "description", "photo_file_id", "light_attar"}:
         return False
     if field == "prices":
         if not isinstance(value, dict) or not value or any(
@@ -1283,7 +1334,7 @@ def save_order(
 def format_order(
     order_id: str,
     order: Order,
-    telegram_id: int,
+    telegram_id: int | None,
     telegram_username: str = "",
 ) -> str:
     items = "\n".join(
@@ -1300,17 +1351,19 @@ def format_order(
         order.payment_method, order.payment_method
     )
     clean_username = telegram_username.strip().lstrip("@")
-    telegram_profile = (
-        f'<a href="https://t.me/{html.escape(clean_username, quote=True)}">@{html.escape(clean_username)}</a>'
-        if clean_username
-        else f'<a href="tg://user?id={telegram_id}">Telegram profilini ochish</a>'
-    )
     details = [
-        f"🧴 <b>Yangi buyurtma #{order_id}</b>",
+        f"🧴 <b>Mahsulot sotildi · Yangi buyurtma #{order_id}</b>",
         f"Sana/vaqt: {datetime.now(timezone).strftime('%Y-%m-%d %H:%M:%S %Z')}",
         f"Mijoz: {html.escape(order.customer_name)}",
         f"Telefon: {html.escape(order.phone)}",
-        f"Telegram: {telegram_profile} · ID <code>{telegram_id}</code>",
+        (
+            f"Telegram: <a href=\"https://t.me/{html.escape(clean_username, quote=True)}\">"
+            f"@{html.escape(clean_username)}</a> · ID <code>{telegram_id}</code>"
+            if telegram_id is not None and clean_username
+            else f"Telegram: <a href=\"tg://user?id={telegram_id}\">Telegram profilini ochish</a> · ID <code>{telegram_id}</code>"
+            if telegram_id is not None
+            else "Telegram: веб-сайт орқали"
+        ),
         f"Turi: {fulfillment}",
         f"To'lov: {payment}",
     ]

@@ -33,13 +33,15 @@ def parse_admin_chat_ids(admin_chat_ids: str) -> list[int]:
 
 
 def _order_keyboard(order_id: str, order: Order) -> InlineKeyboardMarkup:
-    keyboard = admin_order_keyboard(order_id)
-    rows = [list(row) for row in keyboard.inline_keyboard]
-    if order.fulfillment == "delivery" and order.lat is not None and order.lng is not None:
-        rows.append([InlineKeyboardButton(
-            text="📍 Google Maps",
-            url=f"https://www.google.com/maps/search/?api=1&query={order.lat},{order.lng}",
-        )])
+    rows = [[InlineKeyboardButton(text="Yetkazib berildi", callback_data=f"delivery:delivered:{order_id}")]]
+    if order.fulfillment == "delivery":
+        rows.append([InlineKeyboardButton(text="Manzilni so'rash", callback_data=f"delivery:location:{order_id}")])
+        if order.lat is not None and order.lng is not None:
+            rows.append([InlineKeyboardButton(
+                text="Google Maps'da ochish",
+                url=f"https://www.google.com/maps/dir/?api=1&destination={order.lat},{order.lng}",
+            )])
+    rows.append([InlineKeyboardButton(text="Bekor qilish", callback_data=f"delivery:cancel:{order_id}")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
@@ -75,7 +77,7 @@ async def notify_admin(
     admin_chat_id: str,
     order_id: str,
     order: Order,
-    telegram_id: int,
+    telegram_id: int | None,
     telegram_username: str = "",
 ) -> bool:
     chat_ids = parse_admin_chat_ids(admin_chat_id)
@@ -93,13 +95,22 @@ async def notify_admin(
             photo = _order_photo_source(order)
             if photo is None:
                 raise ValueError("No product photo is available for this order.")
-            await bot.send_photo(
-                chat_id,
-                photo=photo,
-                caption=order_text,
-                parse_mode="HTML",
-                reply_markup=_order_keyboard(order_id, order),
-            )
+            if len(order_text) <= 1024:
+                await bot.send_photo(
+                    chat_id,
+                    photo=photo,
+                    caption=order_text,
+                    parse_mode="HTML",
+                    reply_markup=_order_keyboard(order_id, order),
+                )
+            else:
+                await bot.send_photo(chat_id, photo=photo)
+                await bot.send_message(
+                    chat_id,
+                    order_text,
+                    parse_mode="HTML",
+                    reply_markup=_order_keyboard(order_id, order),
+                )
         except Exception:
             logger.exception(
                 "Could not deliver the consolidated photo notification for order #%s; "

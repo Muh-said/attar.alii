@@ -62,6 +62,7 @@ from bot.order_store import (
     get_customer_order,
     get_delivery_order,
     get_new_products,
+    get_app_setting,
     get_products,
     get_top_viewed_products,
     is_admin,
@@ -82,12 +83,15 @@ from bot.order_store import (
     set_product_availability,
     set_customer_language,
     set_customer_name,
+    set_customer_profile,
+    set_app_setting,
     transition_order_status,
     update_product,
     upsert_channel_product,
 )
 from bot.telegram_shop import router as shop_router
 from bot.operations import notify_customer_order_status, router as operations_router
+from bot.delivery import router as delivery_router
 from bot.telegram_payments import (
     payment_config,
     router as telegram_payments_router,
@@ -427,10 +431,26 @@ async def save_and_notify_order(
     if not isinstance(use_saved_profile, bool):
         raise InvalidOrder("Profil tanlovi noto'g'ri.")
     if use_saved_profile:
-        if profile is None or not profile.get("name") or not profile.get("phone"):
-            raise InvalidOrder("Botdagi profil topilmadi. Ism va telefonni kiriting.")
-        payload["name"] = profile["name"]
-        payload["phone"] = profile["phone"]
+        submitted_name = payload.get("name")
+        submitted_phone = payload.get("phone")
+        payload["name"] = (
+            profile.get("name")
+            if profile and str(profile.get("name") or "").strip()
+            else submitted_name
+        )
+        payload["phone"] = (
+            profile.get("phone")
+            if profile and str(profile.get("phone") or "").strip()
+            else submitted_phone
+        )
+        if not isinstance(payload["name"], str) or not payload["name"].strip():
+            payload["name"] = telegram_name
+        if not isinstance(payload["phone"], str):
+            raise InvalidOrder("Telefon raqamni to'g'ri kiriting.")
+        try:
+            payload["phone"] = normalize_phone(payload["phone"])
+        except ValueError as exc:
+            raise InvalidOrder(str(exc)) from exc
     else:
         phone = payload.get("phone")
         if not isinstance(phone, str):
@@ -440,12 +460,17 @@ async def save_and_notify_order(
         except ValueError as exc:
             raise InvalidOrder(str(exc)) from exc
     if payload.get("fulfillment") == "delivery":
-        try:
-            payload["address"] = format_delivery_address(
-                payload.get("address", ""), payload.get("house_number", "")
-            )
-        except ValueError as exc:
-            raise InvalidOrder(str(exc)) from exc
+        lat = payload.get("lat")
+        lng = payload.get("lng")
+        if lat is None or lng is None:
+            try:
+                payload["address"] = format_delivery_address(
+                    payload.get("address", ""), payload.get("house_number", "")
+                )
+            except ValueError as exc:
+                raise InvalidOrder(str(exc)) from exc
+        elif not str(payload.get("house_number", "")).strip():
+            payload["address"] = str(payload.get("address", "")).strip()
     order = build_order(payload, telegram_name=telegram_name, products=get_products(DATABASE_PATH))
     if profile is None:
         profile = register_customer_from_webapp(
@@ -518,17 +543,22 @@ async def receive_order(message: Message, bot: Bot) -> None:
             raise InvalidOrder("Buyurtma ma'lumotlari noto'g'ri.")
         payload = cast(dict[str, Any], raw_payload)
         profile = get_customer_by_telegram(DATABASE_PATH, customer.id)
-        if profile is None or not profile["name"]:
+        if profile is None:
             raise InvalidOrder("Buyurtma berish uchun avval botda /start orqali ro'yxatdan o'ting.")
-        payload["name"] = profile["name"]
-        payload["phone"] = profile["phone"]
+        payload["name"] = str(profile.get("name") or payload.get("name") or customer.full_name).strip()
+        payload["phone"] = str(profile.get("phone") or payload.get("phone") or "").strip()
         if payload.get("fulfillment") == "delivery":
-            try:
-                payload["address"] = format_delivery_address(
-                    payload.get("address", ""), payload.get("house_number", "")
-                )
-            except ValueError as exc:
-                raise InvalidOrder(str(exc)) from exc
+            lat = payload.get("lat")
+            lng = payload.get("lng")
+            if lat is None or lng is None:
+                try:
+                    payload["address"] = format_delivery_address(
+                        payload.get("address", ""), payload.get("house_number", "")
+                    )
+                except ValueError as exc:
+                    raise InvalidOrder(str(exc)) from exc
+            elif not str(payload.get("house_number", "")).strip():
+                payload["address"] = str(payload.get("address", "")).strip()
         raw_idempotency_key = cast(Any, payload).get("idempotency_key")
         idempotency_key = (
             f"{profile['id']}:{raw_idempotency_key}"
@@ -611,7 +641,64 @@ async def api_config(request: web.Request) -> web.Response:
         "profile": profile_data,
         "is_admin": admin_id is not None,
         "is_courier": courier_member,
+        "theme": get_app_setting(DATABASE_PATH, "theme", "light"),
+        "season": get_app_setting(DATABASE_PATH, "season", "auto"),
     })
+
+
+async def api_profile(request: web.Request) -> web.Response:
+    try:
+        telegram_user = validate_telegram_init_data(
+            request.headers.get("X-Telegram-Init-Data", "")
+        )
+        telegram_id = telegram_user.get("id")
+        if isinstance(telegram_id, bool) or not isinstance(telegram_id, int):
+            raise InvalidInitData("Valid Telegram login required.")
+        payload = await request.json()
+        if not isinstance(payload, dict):
+            raise InvalidOrder("Invalid profile.")
+        name = payload.get("name")
+        phone = payload.get("phone")
+        if not isinstance(name, str) or not isinstance(phone, str):
+            raise InvalidOrder("Name and phone are required.")
+        profile = set_customer_profile(DATABASE_PATH, telegram_id, name, phone)
+        if profile is None:
+            raise InvalidOrder("Name or phone is invalid.")
+        return web.json_response({"ok": True, "profile": {"name": profile["name"], "phone": profile["phone"]}})
+    except (InvalidInitData, InvalidOrder, json.JSONDecodeError, web.HTTPBadRequest) as exc:
+        return web.json_response({"ok": False, "error": str(exc)}, status=400)
+
+
+async def api_admin_get_settings(request: web.Request) -> web.Response:
+    admin_id = _admin_request_id(request)
+    if isinstance(admin_id, web.Response):
+        return admin_id
+    return web.json_response({
+        "ok": True,
+        "theme": get_app_setting(DATABASE_PATH, "theme", "light"),
+        "season": get_app_setting(DATABASE_PATH, "season", "auto"),
+    })
+
+
+async def api_admin_settings(request: web.Request) -> web.Response:
+    admin_id = _admin_request_id(request)
+    if isinstance(admin_id, web.Response):
+        return admin_id
+    try:
+        payload = await request.json()
+        if not isinstance(payload, dict):
+            raise InvalidOrder("Invalid settings.")
+        theme = payload.get("theme")
+        season = payload.get("season")
+        if theme not in {"light", "dark"}:
+            raise InvalidOrder("Invalid theme.")
+        if season not in {"auto", "winter", "autumn", "spring"}:
+            raise InvalidOrder("Invalid season.")
+        set_app_setting(DATABASE_PATH, "theme", str(theme))
+        set_app_setting(DATABASE_PATH, "season", str(season))
+        return web.json_response({"ok": True, "theme": theme, "season": season})
+    except (InvalidOrder, json.JSONDecodeError, web.HTTPBadRequest) as exc:
+        return web.json_response({"ok": False, "error": str(exc)}, status=400)
 
 
 def authenticated_admin_id(init_data: str) -> int | None:
@@ -739,6 +826,7 @@ async def _admin_product_form(
         "name": name,
         "description": description,
         "gender": gender or None,
+        "light_attar": str(form.get("light_attar", "false")).lower() == "true",
         "prices": prices,
         "is_available": str(form.get("is_available", "true")).lower() == "true",
         "remove_image": str(form.get("remove_image", "false")).lower() == "true",
@@ -774,6 +862,7 @@ async def api_admin_create_product(request: web.Request) -> web.Response:
             admin_id,
             prices=prices,
             gender=cast(str | None, fields["gender"]),
+            light_attar=cast(bool, fields["light_attar"]),
         )
         if not cast(bool, fields["is_available"]):
             set_product_availability(DATABASE_PATH, product_id, False)
@@ -799,6 +888,7 @@ async def api_admin_update_product(request: web.Request) -> web.Response:
             ("name", str(fields["name"])),
             ("description", str(fields["description"])),
             ("gender", str(fields["gender"] or "")),
+            ("light_attar", int(cast(bool, fields["light_attar"]))),
             ("prices", prices),
         )
         for field, value in updates:
@@ -1027,12 +1117,15 @@ async def _complete_groq_chat(model: str, system_prompt: str, user_message: str)
 
 
 async def api_chat(request: web.Request) -> web.Response:
+    if not request.headers.get("X-Telegram-Init-Data", "").strip():
+        return web.json_response({"ok": False, "error": "valid_telegram_login_required"}, status=401)
     if request.headers.get("X-Telegram-Init-Data", "").strip():
         user_id = _customer_request_user_id(request)
         if isinstance(user_id, web.Response):
             return user_id
     else:
-        user_id = abs(hash(request.remote or "local")) % 1_000_000_000
+        remote = getattr(request, "remote", None)
+        user_id = abs(hash(remote or "local")) % 1_000_000_000
     api_key = os.getenv("GROQ_API_KEY", "").strip()
     if not api_key:
         return web.json_response({"ok": False, "error": "chat_unavailable"}, status=503)
@@ -1223,6 +1316,7 @@ def serialize_products(products: dict[str, dict[str, object]]) -> list[dict[str,
             "thumbnail": thumbnail,
             "image_fallback": fallback_image,
             "is_available": bool(product.get("is_available", True)),
+            "light_attar": bool(product.get("light_attar", False)),
         })
     return response_products
 
@@ -1312,10 +1406,17 @@ async def api_create_order(request: web.Request) -> web.Response:
             raise InvalidOrder("Buyurtma ma'lumotlari noto'g'ri.")
         payload = cast(dict[str, Any], raw_payload)
         init_data = request.headers.get("X-Telegram-Init-Data", "")
-        telegram_user = validate_telegram_init_data(init_data)
-        order_id, total, admin_status, invoice_sent = await save_and_notify_order(
-            bot, payload, telegram_user
-        )
+        if init_data:
+            telegram_user = validate_telegram_init_data(init_data)
+            order_id, total, admin_status, invoice_sent = await save_and_notify_order(
+                bot, payload, telegram_user
+            )
+        else:
+            if payload.get("payment_method", "on_receipt") != "on_receipt":
+                raise InvalidOrder("Telegram to'lovi uchun Telegram ichida buyurtma bering.")
+            order_id, total, admin_status, invoice_sent = await save_and_notify_guest_order(
+                bot, payload
+            )
         if not admin_status:
             return web.json_response(
                 {
@@ -1346,6 +1447,35 @@ async def api_create_order(request: web.Request) -> web.Response:
             {"ok": False, "error": "Buyurtmani saqlab bo'lmadi. Qayta urinib ko'ring."},
             status=500,
         )
+
+
+async def save_and_notify_guest_order(
+    bot: Bot,
+    payload: dict[str, Any],
+) -> tuple[str, int, bool, bool]:
+    unavailable_message = closed_message()
+    if unavailable_message:
+        raise InvalidOrder(unavailable_message)
+    order = build_order(payload, products=get_products(DATABASE_PATH))
+    raw_idempotency_key = payload.get("idempotency_key")
+    idempotency_key = None
+    if isinstance(raw_idempotency_key, str) and 1 <= len(raw_idempotency_key) <= 100:
+        fingerprint = hashlib.sha256(
+            f"{order.phone}:{raw_idempotency_key}".encode("utf-8")
+        ).hexdigest()
+        idempotency_key = f"web:{fingerprint}"
+    order_id = save_order(
+        order,
+        0,
+        "",
+        DATABASE_PATH,
+        idempotency_key=idempotency_key,
+    )
+    schedule_post_order_tasks(order, 0, order.customer_name)
+    admin_notified = await notify_admin(
+        bot, ADMIN_CHAT_ID, order_id, order, None
+    )
+    return order_id, order.total, admin_notified, False
 
 
 async def serve_webapp(runner: web.AppRunner) -> None:
@@ -1381,7 +1511,7 @@ async def main() -> None:
         webapp_url=WEBAPP_URL,
     )
     dispatcher.include_routers(
-        router, shop_router, customer_features_router, business_features_router, operations_router,
+        router, shop_router, customer_features_router, business_features_router, operations_router, delivery_router,
         telegram_payments_router,
     )
 
@@ -1403,6 +1533,9 @@ async def main() -> None:
     app.router.add_post("/api/admin/orders/{order_id}/assign", api_admin_assign_order)
     app.router.add_get("/api/customer/orders", api_customer_orders)
     app.router.add_post("/api/customer/language", api_customer_language)
+    app.router.add_post("/api/profile", api_profile)
+    app.router.add_get("/api/admin/settings", api_admin_get_settings)
+    app.router.add_post("/api/admin/settings", api_admin_settings)
     app.router.add_post("/api/chat", api_chat)
     app.router.add_get("/api/customer/orders/{order_id}", api_customer_order)
     app.router.add_get("/api/courier/orders", api_courier_orders)
