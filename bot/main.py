@@ -40,7 +40,8 @@ from bot.business_features import router as business_features_router
 from bot.customer_features import router as customer_features_router
 from bot.google_sheets import record_order_sales, retry_pending_order_reports, sync_order_reports
 from bot.notifications import notify_admin, parse_admin_chat_ids
-from bot.orders import InvalidOrder, build_order, format_delivery_address, format_price
+from bot.orders import InvalidOrder, Order, OrderLine, build_order, format_delivery_address, format_price
+from bot.click_payments import ClickPaymentError, click_merchant_config, create_invoice, get_invoice_status
 
 _PRODUCT_IMAGE_CACHE: dict[str, bytes] = {}
 _PRODUCT_IMAGE_CACHE_MAX = 100
@@ -49,7 +50,15 @@ _CHAT_RATE_MAX_REQUESTS = 5
 _CHAT_REQUESTS: dict[int, list[float]] = {}
 
 
-def schedule_post_order_tasks(order: Any, telegram_id: int, customer_name: str) -> None:
+def schedule_post_order_tasks(
+    order: Any,
+    telegram_id: int,
+    customer_name: str,
+    *,
+    payment_confirmed: bool = False,
+) -> None:
+    if getattr(order, "payment_method", "") == "click" and not payment_confirmed:
+        return
     asyncio.create_task(sync_order_reports(DATABASE_PATH))
     asyncio.create_task(record_order_sales(order, f"ID: {telegram_id} ({customer_name})"))
 
@@ -92,6 +101,8 @@ from bot.order_store import (
     list_courier_delivery_orders,
     list_couriers,
     list_customer_orders,
+    set_click_invoice_id,
+    mark_click_order_paid,
     is_courier,
     is_loyalty_reward_order,
     link_customer_phone,
@@ -518,6 +529,8 @@ async def save_and_notify_order(
     )
     if order.payment_method == "telegram" and payment_config() is None:
         raise InvalidOrder("Telegram to'lovi hozircha sozlanmagan.")
+    if order.payment_method == "click" and click_merchant_config() is None:
+        raise InvalidOrder("Click to'lovi hozircha sozlanmagan.")
     if order.fulfillment == "delivery" and (order.lat is None or order.lng is None):
         raise InvalidOrder("Yetkazib berish uchun xaritada joylashuvingizni yuboring.")
     order_id = save_order(
@@ -531,7 +544,7 @@ async def save_and_notify_order(
     if is_loyalty_reward_order(DATABASE_PATH, order_id):
         order = replace(order, total=0, payment_method="on_receipt", loyalty_reward=True)
     schedule_post_order_tasks(order, telegram_id, order.customer_name)
-    admin_notified = await notify_admin_reliably(
+    admin_notified = False if order.payment_method == "click" else await notify_admin_reliably(
         bot, ADMIN_CHAT_ID, order_id, order, telegram_id, username
     )
     if order.lat is not None and order.lng is not None:
@@ -657,11 +670,13 @@ async def api_config(request: web.Request) -> web.Response:
             profile_data = None
     return web.json_response({
         "telegram_payment_enabled": config is not None,
+        "click_payment_enabled": click_merchant_config() is not None,
         "currency": config[1] if config else "UZS",
         "profile": profile_data,
         "is_admin": admin_id is not None,
         "is_courier": courier_member,
         "theme": get_app_setting(DATABASE_PATH, "theme", "light"),
+        "season": get_app_setting(DATABASE_PATH, "season", "auto"),
     })
 
 
@@ -702,6 +717,7 @@ async def api_admin_get_settings(request: web.Request) -> web.Response:
     return web.json_response({
         "ok": True,
         "theme": get_app_setting(DATABASE_PATH, "theme", "light"),
+        "season": get_app_setting(DATABASE_PATH, "season", "auto"),
     })
 
 
@@ -715,10 +731,22 @@ async def api_admin_settings(request: web.Request) -> web.Response:
             raise InvalidOrder("Invalid settings.")
         payload = cast(dict[str, Any], raw_payload)
         theme = payload.get("theme")
-        if not isinstance(theme, str) or theme not in {"light", "dark"}:
-            raise InvalidOrder("Invalid theme.")
-        set_app_setting(DATABASE_PATH, "theme", str(theme))
-        return web.json_response({"ok": True, "theme": theme})
+        season = payload.get("season")
+        if theme is not None:
+            if not isinstance(theme, str) or theme not in {"light", "dark"}:
+                raise InvalidOrder("Invalid theme.")
+            set_app_setting(DATABASE_PATH, "theme", theme)
+        if season is not None:
+            if not isinstance(season, str) or season not in {"auto", "winter", "autumn", "spring", "ramadan"}:
+                raise InvalidOrder("Invalid season.")
+            set_app_setting(DATABASE_PATH, "season", season)
+        if theme is None and season is None:
+            raise InvalidOrder("No settings were provided.")
+        return web.json_response({
+            "ok": True,
+            "theme": get_app_setting(DATABASE_PATH, "theme", "light"),
+            "season": get_app_setting(DATABASE_PATH, "season", "auto"),
+        })
     except (InvalidOrder, json.JSONDecodeError, web.HTTPBadRequest) as exc:
         return web.json_response({"ok": False, "error": str(exc)}, status=400)
 
@@ -1434,6 +1462,11 @@ async def api_create_order(request: web.Request) -> web.Response:
         if not isinstance(raw_payload, dict):
             raise InvalidOrder("Buyurtma ma'lumotlari noto'g'ri.")
         payload = cast(dict[str, Any], raw_payload)
+        payment_method = payload.get("payment_method", "on_receipt")
+        if payment_method == "click" and click_merchant_config() is None:
+            return web.json_response(
+                {"ok": False, "error": "click_payment_unavailable"}, status=503
+            )
         init_data = request.headers.get("X-Telegram-Init-Data", "")
         if init_data:
             telegram_user = validate_telegram_init_data(init_data)
@@ -1441,12 +1474,28 @@ async def api_create_order(request: web.Request) -> web.Response:
                 bot, payload, telegram_user
             )
         else:
-            if payload.get("payment_method", "on_receipt") != "on_receipt":
-                raise InvalidOrder("Telegram to'lovi uchun Telegram ichida buyurtma bering.")
+            if payment_method not in {"on_receipt", "click"}:
+                raise InvalidOrder("Bu to'lov usulidan foydalanish uchun Telegram ichida buyurtma bering.")
             order_id, total, admin_status, invoice_sent = await save_and_notify_guest_order(
                 bot, payload
             )
-        if not admin_status:
+        click_invoice_id = None
+        if payment_method == "click":
+            stored_order = get_delivery_order(DATABASE_PATH, order_id)
+            if stored_order is None:
+                raise InvalidOrder("Click uchun buyurtma topilmadi.")
+            existing_invoice = stored_order.get("click_invoice_id")
+            if isinstance(existing_invoice, int) and existing_invoice > 0:
+                click_invoice_id = existing_invoice
+            else:
+                click_invoice_id = await create_invoice(
+                    order_id,
+                    total,
+                    str(stored_order.get("order_phone") or stored_order.get("phone") or ""),
+                )
+                if not set_click_invoice_id(DATABASE_PATH, order_id, click_invoice_id):
+                    raise InvalidOrder("Click invoice buyurtmaga bog'lanmadi.")
+        if not admin_status and payment_method != "click":
             return web.json_response(
                 {
                     "ok": False,
@@ -1463,13 +1512,18 @@ async def api_create_order(request: web.Request) -> web.Response:
                 "total": total,
                 "admin_notified": admin_status,
                 "payment": {
-                    "method": payload.get("payment_method", "on_receipt"),
+                    "method": payment_method,
                     "invoice_sent": invoice_sent,
+                    "invoice_id": click_invoice_id,
+                    "status": "pending" if payment_method == "click" else None,
                 },
             }
         )
     except (InvalidInitData, InvalidOrder, json.JSONDecodeError) as exc:
         return web.json_response({"ok": False, "error": str(exc)}, status=400)
+    except ClickPaymentError as exc:
+        logger.warning("Click checkout failed: %s", exc)
+        return web.json_response({"ok": False, "error": "click_invoice_failed"}, status=502)
     except Exception:
         logger.exception("Mini App buyurtmasini qabul qilib bo'lmadi")
         return web.json_response(
@@ -1485,6 +1539,8 @@ async def save_and_notify_guest_order(
     unavailable_message = closed_message()
     if unavailable_message:
         raise InvalidOrder(unavailable_message)
+    if payload.get("payment_method", "on_receipt") == "click" and click_merchant_config() is None:
+        raise InvalidOrder("Click to'lovi hozircha sozlanmagan.")
     if payload.get("fulfillment") == "delivery":
         try:
             payload["address"] = format_delivery_address(
@@ -1508,10 +1564,111 @@ async def save_and_notify_guest_order(
         idempotency_key=idempotency_key,
     )
     schedule_post_order_tasks(order, 0, order.customer_name)
-    admin_notified = await notify_admin_reliably(
+    admin_notified = False if order.payment_method == "click" else await notify_admin_reliably(
         bot, ADMIN_CHAT_ID, order_id, order, None
     )
     return order_id, order.total, admin_notified, False
+
+
+def _order_from_stored_click_order(stored_order: dict[str, Any]) -> Order:
+    raw_items: object = json.loads(str(stored_order.get("items_json", "[]")))
+    if not isinstance(raw_items, list) or not raw_items or not all(
+        isinstance(line, dict) for line in raw_items
+    ):
+        raise InvalidOrder("Click buyurtmasida mahsulotlar topilmadi.")
+    raw_lines = cast(list[dict[str, Any]], raw_items)
+    lines = tuple(
+        OrderLine(
+            product_id=str(line["product_id"]),
+            name=str(line["name"]),
+            quantity=int(line["quantity"]),
+            unit_price=int(line["unit_price"]),
+            size_ml=int(line["size_ml"]),
+            image_ref=str(line.get("image_ref", "")),
+        )
+        for line in raw_lines
+        if isinstance(line, dict)
+    )
+    return Order(
+        customer_name=str(stored_order["customer_name"]),
+        phone=str(stored_order.get("order_phone") or stored_order["phone"]),
+        fulfillment=str(stored_order["fulfillment"]),
+        address=str(stored_order["address"]),
+        note=str(stored_order["note"]),
+        lines=lines,
+        total=int(stored_order["total"]),
+        payment_method="click",
+        lat=float(stored_order["lat"]) if stored_order.get("lat") is not None else None,
+        lng=float(stored_order["lng"]) if stored_order.get("lng") is not None else None,
+        loyalty_reward=bool(stored_order.get("loyalty_reward", 0)),
+    )
+
+
+async def api_click_payment_status(request: web.Request) -> web.Response:
+    try:
+        payload = await request.json()
+        if not isinstance(payload, dict):
+            raise InvalidOrder("Click invoice ma'lumoti yaroqsiz.")
+        raw_invoice_id = payload.get("invoice_id")
+        if isinstance(raw_invoice_id, bool):
+            raise InvalidOrder("Click invoice ma'lumoti yaroqsiz.")
+        try:
+            invoice_id = int(raw_invoice_id)
+        except (TypeError, ValueError) as exc:
+            raise InvalidOrder("Click invoice ma'lumoti yaroqsiz.") from exc
+
+        order_id = request.match_info["order_id"]
+        stored_order = get_delivery_order(DATABASE_PATH, order_id)
+        if (
+            stored_order is None
+            or stored_order.get("payment_method") != "click"
+            or stored_order.get("click_invoice_id") != invoice_id
+        ):
+            return web.json_response({"ok": False, "error": "payment_not_found"}, status=404)
+
+        init_data = request.headers.get("X-Telegram-Init-Data", "").strip()
+        if init_data:
+            user_id = _customer_request_user_id(request)
+            if isinstance(user_id, web.Response):
+                return user_id
+            if stored_order.get("user_id") != user_id:
+                return web.json_response({"ok": False, "error": "payment_not_found"}, status=404)
+
+        click_status = await get_invoice_status(invoice_id)
+        newly_paid = click_status == 2 and mark_click_order_paid(
+            DATABASE_PATH, order_id, invoice_id
+        )
+        admin_notified = False
+        if newly_paid:
+            order = _order_from_stored_click_order(stored_order)
+            telegram_id = int(stored_order.get("customer_telegram_id") or 0) or None
+            username = str(stored_order.get("username") or "")
+            schedule_post_order_tasks(
+                order,
+                telegram_id or 0,
+                order.customer_name,
+                payment_confirmed=True,
+            )
+            admin_notified = await notify_admin_reliably(
+                request.app["bot"],
+                ADMIN_CHAT_ID,
+                order_id,
+                order,
+                telegram_id,
+                username,
+            )
+        return web.json_response({
+            "ok": True,
+            "paid": click_status == 2,
+            "payment_status": "paid" if click_status == 2 else "pending",
+            "admin_notified": admin_notified if newly_paid else None,
+        })
+    except InvalidOrder as exc:
+        return web.json_response({"ok": False, "error": str(exc)}, status=400)
+    except ClickPaymentError:
+        return web.json_response({"ok": False, "error": "click_status_unavailable"}, status=502)
+    except (json.JSONDecodeError, web.HTTPBadRequest):
+        return web.json_response({"ok": False, "error": "invalid_json"}, status=400)
 
 
 async def serve_webapp(runner: web.AppRunner) -> None:
@@ -1582,6 +1739,7 @@ async def main() -> None:
     app.router.add_post("/api/admin/send-view-report", api_admin_send_view_report)
     app.router.add_get("/api/products/{product_id}/image", api_product_image)
     app.router.add_post("/api/orders", api_create_order)
+    app.router.add_post("/api/orders/{order_id}/click-status", api_click_payment_status)
     app.router.add_static("/assets/", ROOT / "webapp", show_index=False)
     app.router.add_get("/", index)
     runner = web.AppRunner(app)

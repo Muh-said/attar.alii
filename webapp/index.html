@@ -78,6 +78,14 @@
             </div>
           </div>
 
+          <section class="seasonal-promo" id="seasonal-promo" hidden aria-label="Mavsumga mos atirlar">
+            <div class="section-row">
+              <h3 class="section-title" id="seasonal-promo-title">Mavsumga mos atirlar</h3>
+              <span class="seasonal-promo-tag" id="seasonal-promo-season"></span>
+            </div>
+            <div class="product-grid-2 seasonal-product-grid" id="seasonal-product-grid"></div>
+          </section>
+
           <div class="section-row">
             <h3 class="section-title">Mashhurlar</h3>
             <button type="button" class="text-link" id="btn-see-all-popular">Barchasi</button>
@@ -109,7 +117,7 @@
       </section>
 
       <!-- 05 MAHSULOT -->
-      <section class="screen" id="screen-product" aria-label="Mahsulot">
+      <section class="screen has-nav" id="screen-product" aria-label="Mahsulot">
         <header class="sub-header">
           <button type="button" class="back-btn" data-back="screen-catalog" aria-label="Orqaga">
             <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><path d="m15 18-6-6 6-6"/></svg>
@@ -149,7 +157,14 @@
             <span class="price-label">Narxi</span>
             <strong class="price-value" id="detail-price">120 000 so'm</strong>
           </div>
-          <button type="button" class="btn-gold-pill" id="btn-add-to-cart">Savatga qo'shish</button>
+          <div class="product-purchase-actions">
+            <div class="detail-quantity-control" aria-label="Soni">
+              <button type="button" class="detail-quantity-btn" id="detail-quantity-minus" aria-label="Kamaytirish">−</button>
+              <output id="detail-quantity">1</output>
+              <button type="button" class="detail-quantity-btn" id="detail-quantity-plus" aria-label="Ko'paytirish">+</button>
+            </div>
+            <button type="button" class="btn-gold-pill" id="btn-add-to-cart">Savatga qo'shish</button>
+          </div>
         </div>
       </section>
 
@@ -164,6 +179,18 @@
         </header>
 
         <div class="screen-scroll">
+          <section class="favorites-snow-play" aria-labelledby="favorites-snow-title">
+            <div class="favorites-snow-heading">
+              <h2 class="brand-serif" id="favorites-snow-title">Qor maydoni</h2>
+              <span id="favorites-snow-status" aria-live="polite">0 / 3 qor to'pi</span>
+            </div>
+            <canvas id="favorites-snow-canvas" aria-label="Qor parchalari va qor odam maydoni"></canvas>
+            <div class="favorites-snow-controls">
+              <button type="button" class="btn-outline-pill" id="favorites-snowball-button">Qor to'pi yasash</button>
+              <button type="button" class="btn-gold-pill" id="favorites-snowman-button">Qor odam yasash</button>
+              <button type="button" class="back-btn" id="favorites-snow-reset" aria-label="Qor maydonini tozalash" title="Qayta boshlash">↻</button>
+            </div>
+          </section>
           <div class="vertical-list" id="favorites-list"></div>
         </div>
       </section>
@@ -267,6 +294,16 @@
               <span id="theme-menu-label">Mavzu: yorug' / tungi</span>
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg>
             </button>
+            <label class="profile-season-setting" id="admin-season-setting" hidden>
+              <span id="admin-season-label">Mavsum</span>
+              <select id="admin-season-select" class="pill-input">
+                <option value="auto">Avto</option>
+                <option value="winter">Qish</option>
+                <option value="autumn">Kuz</option>
+                <option value="spring">Bahor</option>
+                <option value="ramadan">Ramazon</option>
+              </select>
+            </label>
             <button type="button" class="profile-menu-item" id="menu-admin-panel" hidden>
               <span>Admin panel</span>
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg>

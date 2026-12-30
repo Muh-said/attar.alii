@@ -7,7 +7,7 @@ from typing import Any
 from bot.catalog import PRODUCTS
 
 PHONE_PATTERN = re.compile(r"^[+0-9()\- ]{9,20}$")
-PAYMENT_METHODS = {"on_receipt", "telegram"}
+PAYMENT_METHODS = {"on_receipt", "telegram", "click"}
 
 
 @dataclass(frozen=True)

@@ -38,6 +38,7 @@ def ensure_schema(connection: sqlite3.Connection) -> None:
         "sheet_synced": "INTEGER NOT NULL DEFAULT 0",
         "payment_method": "TEXT NOT NULL DEFAULT 'on_receipt'",
         "payment_status": "TEXT NOT NULL DEFAULT 'unpaid'",
+        "click_invoice_id": "INTEGER",
         "lat": "REAL",
         "lng": "REAL",
         "courier_id": "INTEGER",
@@ -1132,6 +1133,40 @@ def get_delivery_order(database_path: Path, order_id: str) -> dict[str, object] 
             (TENANT_ID, order_id),
         ).fetchone()
         return dict(row) if row else None
+
+
+def set_click_invoice_id(database_path: Path, order_id: str, invoice_id: int) -> bool:
+    if invoice_id <= 0:
+        return False
+    with closing(sqlite3.connect(database_path)) as connection, connection:
+        ensure_schema(connection)
+        cursor = connection.execute(
+            """UPDATE orders SET click_invoice_id = ? WHERE tenant_id = ? AND order_id = ?
+               AND payment_method = 'click' AND payment_status = 'unpaid'
+               AND click_invoice_id IS NULL""",
+            (invoice_id, TENANT_ID, order_id),
+        )
+        return cursor.rowcount == 1
+
+
+def mark_click_order_paid(database_path: Path, order_id: str, invoice_id: int) -> bool:
+    with closing(sqlite3.connect(database_path)) as connection, connection:
+        ensure_schema(connection)
+        row = connection.execute(
+            """SELECT payment_status FROM orders WHERE tenant_id = ? AND order_id = ?
+               AND payment_method = 'click' AND click_invoice_id = ?""",
+            (TENANT_ID, order_id, invoice_id),
+        ).fetchone()
+        if row is None:
+            return False
+        if str(row[0]) == "paid":
+            return False
+        cursor = connection.execute(
+            """UPDATE orders SET payment_status = 'paid' WHERE tenant_id = ? AND order_id = ?
+               AND payment_method = 'click' AND click_invoice_id = ? AND payment_status = 'unpaid'""",
+            (TENANT_ID, order_id, invoice_id),
+        )
+        return cursor.rowcount == 1
 
 
 def record_courier_location(

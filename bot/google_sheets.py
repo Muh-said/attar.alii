@@ -245,7 +245,9 @@ def sync_pending_orders(
         connection.row_factory = sqlite3.Row
         pending = [dict(row) for row in connection.execute(
             "SELECT order_id, customer_name, phone, total, created_at "
-            "FROM orders WHERE sheet_synced = 0 ORDER BY created_at, order_id"
+            "FROM orders WHERE sheet_synced = 0 "
+            "AND (payment_method != 'click' OR payment_status = 'paid') "
+            "ORDER BY created_at, order_id"
         )]
     if not pending:
         return 0

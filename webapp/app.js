@@ -14,6 +14,7 @@
     selectedProduct: null,
     selectedMl: 10,
     selectedType: "dekant",
+    detailQuantity: 1,
     homeCategory: "all",
     catalogFilter: "all",
     searchQuery: "",
@@ -21,6 +22,7 @@
     cart: JSON.parse(localStorage.getItem("ma_cart") || "[]"),
     user: JSON.parse(localStorage.getItem("ma_user") || '{"name":"Mehmon","phone":""}'),
     theme: localStorage.getItem("ma_theme") || "light",
+    seasonMode: "auto",
     lang: localStorage.getItem("ma_lang") || "O'zbekcha",
     deliveryMode: "pickup",
     deliveryLocation: "Olib ketish",
@@ -72,6 +74,24 @@
     if (label) label.textContent = `${locale.theme}: ${theme === "dark" ? locale.themeDark : locale.themeLight}`;
   };
 
+  const SNOWFLAKE_STYLES = [
+    { armLength: 1.22, branchAngle: 0.34, branchRatio: 0.16, branchPoints: [0.55], splitTips: false, centerStyle: 0 },
+    { armLength: 1.3, branchAngle: 0.42, branchRatio: 0.2, branchPoints: [0.42], splitTips: true, centerStyle: 1 },
+    { armLength: 1.15, branchAngle: 0.52, branchRatio: 0.17, branchPoints: [0.38, 0.68], splitTips: false, centerStyle: 2 },
+    { armLength: 1.35, branchAngle: 0.3, branchRatio: 0.24, branchPoints: [0.5], splitTips: true, centerStyle: 0 },
+    { armLength: 1.18, branchAngle: 0.62, branchRatio: 0.15, branchPoints: [0.33, 0.64], splitTips: true, centerStyle: 1 },
+    { armLength: 1.4, branchAngle: 0.4, branchRatio: 0.13, branchPoints: [0.58], splitTips: false, centerStyle: 2 },
+    { armLength: 1.25, branchAngle: 0.48, branchRatio: 0.23, branchPoints: [0.3, 0.52, 0.74], splitTips: true, centerStyle: 0 },
+    { armLength: 1.32, branchAngle: 0.27, branchRatio: 0.19, branchPoints: [0.46, 0.7], splitTips: false, centerStyle: 1 },
+    { armLength: 1.16, branchAngle: 0.57, branchRatio: 0.22, branchPoints: [0.4], splitTips: true, centerStyle: 2 },
+    { armLength: 1.38, branchAngle: 0.36, branchRatio: 0.16, branchPoints: [0.34, 0.61, 0.78], splitTips: false, centerStyle: 0 },
+    { armLength: 1.2, branchAngle: 0.44, branchRatio: 0.26, branchPoints: [0.5, 0.73], splitTips: true, centerStyle: 1 },
+    { armLength: 1.42, branchAngle: 0.66, branchRatio: 0.14, branchPoints: [0.45], splitTips: false, centerStyle: 2 },
+    { armLength: 1.28, branchAngle: 0.32, branchRatio: 0.21, branchPoints: [0.28, 0.48, 0.69], splitTips: true, centerStyle: 1 },
+    { armLength: 1.17, branchAngle: 0.54, branchRatio: 0.18, branchPoints: [0.62], splitTips: false, centerStyle: 2 },
+    { armLength: 1.36, branchAngle: 0.39, branchRatio: 0.25, branchPoints: [0.36, 0.66], splitTips: true, centerStyle: 0 },
+  ];
+
   const detectAutoSeason = () => {
     const now = new Date();
     const hijriMonth = Number(new Intl.DateTimeFormat("en-u-ca-islamic-umalqura", {
@@ -89,8 +109,10 @@
   };
 
   let seasonalFrame = 0;
+  let favoritesSnowFrame = 0;
+  const favoritesSnowPlay = { snowballs: 0, snowmanBuilt: false, flakes: [] };
   const renderSeasonParticles = () => {
-    const activeSeason = detectAutoSeason();
+    const activeSeason = state.seasonMode === "auto" ? detectAutoSeason() : state.seasonMode;
     const canvas = document.getElementById("snow-canvas");
     const splashSub = document.getElementById("splash-season-text");
     if (splashSub) {
@@ -116,14 +138,19 @@
     canvas.style.width = `${window.innerWidth}px`;
     canvas.style.height = `${window.innerHeight}px`;
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-    const particles = Array.from({ length: reduced ? 26 : 64 }, () => ({
-      x: Math.random() * window.innerWidth,
-      y: Math.random() * window.innerHeight,
-      size: 1.2 + Math.random() * 2.8,
-      speed: 0.2 + Math.random() * 0.7,
-      drift: (Math.random() - 0.5) * 0.45,
-      angle: Math.random() * Math.PI * 2,
-    }));
+    const particles = Array.from({ length: reduced ? 30 : 75 }, (_, index) => {
+      const style = SNOWFLAKE_STYLES[index % SNOWFLAKE_STYLES.length];
+      return {
+        x: Math.random() * window.innerWidth,
+        y: Math.random() * window.innerHeight,
+        size: 2.4 + Math.random() * 2.1,
+        speed: 0.2 + Math.random() * 0.7,
+        drift: (Math.random() - 0.5) * 0.45,
+        angle: Math.random() * Math.PI * 2,
+        ...style,
+        opacity: 0.58 + Math.random() * 0.36,
+      };
+    });
     const draw = () => {
       const width = window.innerWidth;
       const height = window.innerHeight;
@@ -134,10 +161,58 @@
         ctx.translate(particle.x, particle.y);
         ctx.rotate(particle.angle);
         if (activeSeason === "winter") {
-          ctx.fillStyle = "rgba(255,255,255,0.86)";
-          ctx.beginPath();
-          ctx.arc(0, 0, particle.size, 0, Math.PI * 2);
-          ctx.fill();
+          const radius = particle.size * particle.armLength;
+          ctx.strokeStyle = `rgba(255,255,255,${particle.opacity})`;
+          ctx.fillStyle = `rgba(255,255,255,${particle.opacity})`;
+          ctx.lineWidth = Math.max(0.7, particle.size * 0.24);
+          ctx.lineCap = "round";
+          for (let arm = 0; arm < 6; arm += 1) {
+            ctx.save();
+            ctx.rotate((Math.PI / 3) * arm);
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.lineTo(radius, 0);
+            ctx.stroke();
+            particle.branchPoints.forEach((point) => {
+              const branchStart = radius * point;
+              const branchLength = radius * particle.branchRatio * (1 - point * 0.25);
+              for (const direction of [-1, 1]) {
+                ctx.beginPath();
+                ctx.moveTo(branchStart, 0);
+                ctx.lineTo(
+                  branchStart + branchLength * Math.cos(particle.branchAngle),
+                  direction * branchLength * Math.sin(particle.branchAngle)
+                );
+                ctx.stroke();
+              }
+            });
+            if (particle.splitTips) {
+              const tipLength = radius * 0.24;
+              for (const direction of [-1, 1]) {
+                ctx.beginPath();
+                ctx.moveTo(radius * 0.78, 0);
+                ctx.lineTo(radius * 0.78 + tipLength * Math.cos(particle.branchAngle * 0.7), direction * tipLength * Math.sin(particle.branchAngle * 0.7));
+                ctx.stroke();
+              }
+            }
+            ctx.restore();
+          }
+          if (particle.centerStyle === 1) {
+            ctx.beginPath();
+            ctx.arc(0, 0, particle.size * 0.22, 0, Math.PI * 2);
+            ctx.fill();
+          } else if (particle.centerStyle === 2) {
+            ctx.beginPath();
+            for (let point = 0; point < 6; point += 1) {
+              const angle = (Math.PI / 3) * point;
+              const x = Math.cos(angle) * particle.size * 0.3;
+              const y = Math.sin(angle) * particle.size * 0.3;
+              if (point === 0) ctx.moveTo(x, y);
+              else ctx.lineTo(x, y);
+            }
+            ctx.closePath();
+            ctx.fill();
+          }
         } else if (activeSeason === "autumn") {
           ctx.fillStyle = "rgba(194,126,56,0.55)";
           ctx.beginPath();
@@ -173,6 +248,163 @@
     draw();
   };
 
+  const updateFavoritesSnowControls = () => {
+    const labels = {
+      "O'zbekcha": { count: "qor to'pi", collect: "Qor to'pi yasash", build: "Qor odam yasash", reset: "Qayta boshlash" },
+      "Кириллча": { count: "қор тўпи", collect: "Қор тўпи ясаш", build: "Қор одам ясаш", reset: "Қайта бошлаш" },
+      Русский: { count: "снежных кома", collect: "Слепить снежок", build: "Слепить снеговика", reset: "Начать заново" },
+      English: { count: "snowballs", collect: "Make a snowball", build: "Build a snowman", reset: "Start over" },
+    }[state.lang] || { count: "snowballs", collect: "Make a snowball", build: "Build a snowman", reset: "Start over" };
+    const status = document.getElementById("favorites-snow-status");
+    const collectButton = document.getElementById("favorites-snowball-button");
+    const buildButton = document.getElementById("favorites-snowman-button");
+    const resetButton = document.getElementById("favorites-snow-reset");
+    if (status) status.textContent = `${favoritesSnowPlay.snowballs} / 3 ${labels.count}`;
+    if (collectButton) collectButton.textContent = labels.collect;
+    if (buildButton) buildButton.textContent = labels.build;
+    if (resetButton) {
+      resetButton.title = labels.reset;
+      resetButton.setAttribute("aria-label", labels.reset);
+    }
+    if (buildButton) buildButton.disabled = favoritesSnowPlay.snowballs < 3;
+  };
+
+  const stopFavoritesSnowPlay = () => {
+    if (favoritesSnowFrame) cancelAnimationFrame(favoritesSnowFrame);
+    favoritesSnowFrame = 0;
+  };
+
+  const startFavoritesSnowPlay = () => {
+    stopFavoritesSnowPlay();
+    const canvas = document.getElementById("favorites-snow-canvas");
+    const rect = canvas?.getBoundingClientRect();
+    if (!canvas || !rect?.width) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const ratio = Math.min(window.devicePixelRatio || 1, 2);
+    const width = rect.width;
+    const height = 220;
+    canvas.width = Math.floor(width * ratio);
+    canvas.height = Math.floor(height * ratio);
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    favoritesSnowPlay.flakes = Array.from({ length: 30 }, () => ({
+      x: Math.random() * width,
+      y: Math.random() * height,
+      size: 1 + Math.random() * 2.2,
+      speed: 0.3 + Math.random() * 0.8,
+      drift: (Math.random() - 0.5) * 0.6,
+      angle: Math.random() * Math.PI,
+    }));
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    const drawSnowman = (x, ground) => {
+      ctx.fillStyle = "rgba(255,255,255,0.96)";
+      ctx.strokeStyle = "rgba(187,207,220,0.85)";
+      ctx.lineWidth = 1.5;
+      [[42, ground - 42], [30, ground - 105], [21, ground - 156]].forEach(([radius, y]) => {
+        ctx.beginPath();
+        ctx.arc(x, y, radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      });
+      ctx.fillStyle = "#292b35";
+      ctx.beginPath();
+      ctx.arc(x - 7, ground - 162, 2, 0, Math.PI * 2);
+      ctx.arc(x + 7, ground - 162, 2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#d88748";
+      ctx.beginPath();
+      ctx.moveTo(x, ground - 156);
+      ctx.lineTo(x + 16, ground - 151);
+      ctx.lineTo(x, ground - 148);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = "#b94b4b";
+      ctx.lineWidth = 7;
+      ctx.beginPath();
+      ctx.moveTo(x - 24, ground - 132);
+      ctx.lineTo(x + 24, ground - 132);
+      ctx.stroke();
+      ctx.fillStyle = "#453c37";
+      ctx.fillRect(x - 20, ground - 186, 40, 6);
+      ctx.fillRect(x - 14, ground - 208, 28, 24);
+    };
+
+    const draw = () => {
+      ctx.clearRect(0, 0, width, height);
+      const ground = height - 8;
+      favoritesSnowPlay.flakes.forEach((flake) => {
+        ctx.save();
+        ctx.translate(flake.x, flake.y);
+        ctx.rotate(flake.angle);
+        ctx.strokeStyle = "rgba(255,255,255,0.92)";
+        ctx.lineWidth = Math.max(0.7, flake.size * 0.35);
+        for (let arm = 0; arm < 6; arm += 1) {
+          ctx.save();
+          ctx.rotate((Math.PI / 3) * arm);
+          ctx.beginPath();
+          ctx.moveTo(-flake.size, 0);
+          ctx.lineTo(flake.size, 0);
+          ctx.stroke();
+          ctx.restore();
+        }
+        ctx.restore();
+        if (!reduced) {
+          flake.y += flake.speed;
+          flake.x += flake.drift;
+          flake.angle += 0.008;
+          if (flake.y > ground - 4) {
+            flake.y = -4;
+            flake.x = Math.random() * width;
+          }
+        }
+      });
+      ctx.fillStyle = "rgba(255,255,255,0.85)";
+      ctx.beginPath();
+      ctx.moveTo(0, ground);
+      ctx.quadraticCurveTo(width * 0.5, ground - 14, width, ground);
+      ctx.lineTo(width, height);
+      ctx.lineTo(0, height);
+      ctx.closePath();
+      ctx.fill();
+      if (favoritesSnowPlay.snowmanBuilt) {
+        drawSnowman(width * 0.5, ground);
+      } else {
+        for (let ball = 0; ball < favoritesSnowPlay.snowballs; ball += 1) {
+          ctx.fillStyle = "rgba(255,255,255,0.98)";
+          ctx.beginPath();
+          ctx.arc(width * 0.5 + (ball - 1) * 24, ground - 12, 12, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      if (!reduced && state.currentScreen === "screen-favorites") {
+        favoritesSnowFrame = requestAnimationFrame(draw);
+      } else {
+        favoritesSnowFrame = 0;
+      }
+    };
+    draw();
+  };
+
+  document.getElementById("favorites-snowball-button")?.addEventListener("click", () => {
+    favoritesSnowPlay.snowballs = Math.min(3, favoritesSnowPlay.snowballs + 1);
+    favoritesSnowPlay.snowmanBuilt = false;
+    updateFavoritesSnowControls();
+    startFavoritesSnowPlay();
+  });
+  document.getElementById("favorites-snowman-button")?.addEventListener("click", () => {
+    if (favoritesSnowPlay.snowballs < 3) return;
+    favoritesSnowPlay.snowmanBuilt = true;
+    updateFavoritesSnowControls();
+    startFavoritesSnowPlay();
+  });
+  document.getElementById("favorites-snow-reset")?.addEventListener("click", () => {
+    favoritesSnowPlay.snowballs = 0;
+    favoritesSnowPlay.snowmanBuilt = false;
+    updateFavoritesSnowControls();
+    startFavoritesSnowPlay();
+  });
+
   const navigate = (screenId) => {
     if (state.currentScreen !== screenId) state.previousScreen = state.currentScreen;
     state.currentScreen = screenId;
@@ -182,12 +414,22 @@
     const targetEl = document.getElementById(screenId);
     const bottomNav = document.getElementById("bottom-nav");
     if (bottomNav && targetEl) bottomNav.hidden = !targetEl.classList.contains("has-nav");
+    targetEl?.querySelectorAll(".screen-scroll").forEach((scrollArea) => {
+      scrollArea.scrollTop = 0;
+      scrollArea.scrollLeft = 0;
+    });
+    window.scrollTo(0, 0);
 
     document.querySelectorAll(".bottom-nav .nav-item").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.target === screenId);
     });
 
-    if (screenId === "screen-favorites") renderFavorites();
+    if (screenId !== "screen-favorites") stopFavoritesSnowPlay();
+    if (screenId === "screen-favorites") {
+      renderFavorites();
+      updateFavoritesSnowControls();
+      startFavoritesSnowPlay();
+    }
     if (screenId === "screen-cart") renderCart();
     if (screenId === "screen-checkout") renderCheckout();
     if (screenId === "screen-profile") renderProfile();
@@ -268,6 +510,7 @@
   };
 
   const renderHome = () => {
+    renderSeasonalProducts();
     const grid = document.getElementById("home-popular-grid");
     if (!grid) return;
     grid.innerHTML = "";
@@ -302,6 +545,33 @@
     filtered.forEach((p) => grid.appendChild(createProductCard(p)));
   };
 
+  const renderSeasonalProducts = () => {
+    const section = document.getElementById("seasonal-promo");
+    const grid = document.getElementById("seasonal-product-grid");
+    if (!section || !grid) return;
+    const activeSeason = state.seasonMode === "auto" ? detectAutoSeason() : state.seasonMode;
+    const terms = {
+      winter: ["qish", "qishki", "winter", "зим", "қиш"],
+      autumn: ["kuz", "kuzgi", "autumn", "осен", "куз"],
+      spring: ["bahor", "bahorgi", "spring", "весен", "баҳор"],
+      ramadan: ["ramazon", "ramadan", "ramazan", "рамадан", "рамазон"],
+    }[activeSeason] || [];
+    const matches = state.products.filter((product) => {
+      const description = String(product.description || "").toLocaleLowerCase();
+      return product.is_available !== false && terms.some((term) => description.includes(term));
+    }).slice(0, 4);
+    section.hidden = matches.length === 0;
+    grid.replaceChildren(...matches.map((product) => createProductCard(product)));
+    const labels = {
+      "O'zbekcha": { title: "Mavsumga mos atirlar", winter: "Qish", autumn: "Kuz", spring: "Bahor", ramadan: "Ramazon" },
+      "Кириллча": { title: "Мавсумга мос атирлар", winter: "Қиш", autumn: "Куз", spring: "Баҳор", ramadan: "Рамазон" },
+      Русский: { title: "Ароматы сезона", winter: "Зима", autumn: "Осень", spring: "Весна", ramadan: "Рамадан" },
+      English: { title: "Seasonal fragrances", winter: "Winter", autumn: "Autumn", spring: "Spring", ramadan: "Ramadan" },
+    }[state.lang] || { title: "Seasonal fragrances" };
+    document.getElementById("seasonal-promo-title").textContent = labels.title;
+    document.getElementById("seasonal-promo-season").textContent = labels[activeSeason] || "";
+  };
+
   const calcDetailPrice = () => {
     if (!state.selectedProduct) return 0;
     return state.selectedProduct.prices?.[state.selectedMl] || getMinPrice(state.selectedProduct);
@@ -315,6 +585,7 @@
     document.getElementById("detail-title").textContent = p.name;
     document.getElementById("detail-desc").textContent = p.description;
     document.getElementById("detail-price").textContent = formatPrice(calcDetailPrice());
+    document.getElementById("detail-quantity").textContent = String(state.detailQuantity);
 
     const favBtn = document.getElementById("product-fav-btn");
     favBtn.classList.toggle("active", state.favorites.includes(p.id));
@@ -330,6 +601,7 @@
 
   const openProductDetail = (product) => {
     state.selectedProduct = product;
+    state.detailQuantity = 1;
     const availableMls = Object.keys(product.prices || {}).map(Number);
     state.selectedMl = availableMls[0] || 10;
     state.selectedType = product.type || "dekant";
@@ -800,14 +1072,24 @@
     updateDetailUI();
   });
 
+  document.getElementById("detail-quantity-minus")?.addEventListener("click", () => {
+    state.detailQuantity = Math.max(1, state.detailQuantity - 1);
+    updateDetailUI();
+  });
+
+  document.getElementById("detail-quantity-plus")?.addEventListener("click", () => {
+    state.detailQuantity = Math.min(20, state.detailQuantity + 1);
+    updateDetailUI();
+  });
+
   document.getElementById("btn-add-to-cart")?.addEventListener("click", () => {
     const p = state.selectedProduct;
     if (!p) return;
     const unitPrice = calcDetailPrice();
     const existing = state.cart.find((i) => i.id === p.id && i.ml === state.selectedMl && i.type === state.selectedType);
-    if (existing) existing.qty += 1;
+    if (existing) existing.qty += state.detailQuantity;
     else {
-      state.cart.push({ id: p.id, name: p.name, ml: state.selectedMl, type: state.selectedType, unitPrice, qty: 1, image: p.image });
+      state.cart.push({ id: p.id, name: p.name, ml: state.selectedMl, type: state.selectedType, unitPrice, qty: state.detailQuantity, image: p.image });
     }
     saveCart();
     showToast(tr("cartAdded", "Savatga qo'shildi"));
@@ -978,14 +1260,30 @@
     if (state.isAdmin) await saveAdminSettings();
   });
 
+  document.getElementById("admin-season-select")?.addEventListener("change", async (event) => {
+    if (!state.isAdmin) return;
+    const previousSeason = state.seasonMode;
+    state.seasonMode = event.target.value;
+    renderSeasonParticles();
+    if (!(await saveAdminSettings())) {
+      state.seasonMode = previousSeason;
+      event.target.value = previousSeason;
+      renderSeasonParticles();
+      showToast(tr("settingsSaveFailed", "Mavsum sozlamasi saqlanmadi."));
+    }
+  });
+
   const saveAdminSettings = async () => {
     try {
-      await fetch("/api/admin/settings", {
+      const response = await fetch("/api/admin/settings", {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-Telegram-Init-Data": tg?.initData || "" },
-        body: JSON.stringify({ theme: state.theme }),
+        body: JSON.stringify({ theme: state.theme, season: state.seasonMode }),
       });
-    } catch {}
+      return response.ok;
+    } catch {
+      return false;
+    }
   };
 
   const I18N = {
@@ -1175,6 +1473,25 @@
     set("theme-menu-label", `${t.theme}: ${state.theme === "dark" ? t.themeDark : t.themeLight}`);
     const adminLabel = document.querySelector("#menu-admin-panel span");
     if (adminLabel) adminLabel.textContent = t.admin;
+    const seasonLabels = {
+      "O'zbekcha": { auto: "Avto", winter: "Qish", autumn: "Kuz", spring: "Bahor", ramadan: "Ramazon" },
+      "Кириллча": { auto: "Авто", winter: "Қиш", autumn: "Куз", spring: "Баҳор", ramadan: "Рамазон" },
+      Русский: { auto: "Авто", winter: "Зима", autumn: "Осень", spring: "Весна", ramadan: "Рамадан" },
+      English: { auto: "Auto", winter: "Winter", autumn: "Autumn", spring: "Spring", ramadan: "Ramadan" },
+    }[state.lang];
+    const seasonLabel = document.getElementById("admin-season-label");
+    if (seasonLabel) seasonLabel.textContent = t.season;
+    const snowTitle = document.getElementById("favorites-snow-title");
+    if (snowTitle) {
+      snowTitle.textContent = {
+        "O'zbekcha": "Qor maydoni", "Кириллча": "Қор майдони",
+        Русский: "Снежная площадка", English: "Snow play",
+      }[state.lang] || "Snow play";
+    }
+    updateFavoritesSnowControls();
+    document.querySelectorAll("#admin-season-select option").forEach((option) => {
+      if (seasonLabels?.[option.value]) option.textContent = seasonLabels[option.value];
+    });
     const helpLabel = document.querySelector(".profile-menu a span");
     if (helpLabel) helpLabel.textContent = t.help;
     const navLabels = [t.navHome, t.navCat, t.navFav, t.navCart, t.navProf];
@@ -1350,6 +1667,10 @@
       });
       if (!res.ok) return;
       const data = await res.json();
+      const previousSeason = state.seasonMode;
+      if (["auto", "winter", "autumn", "spring", "ramadan"].includes(data.season)) {
+        state.seasonMode = data.season;
+      }
       state.isAdmin = Boolean(data.isAdmin || data.is_admin);
       if (tg?.initData && data.profile?.name && data.profile?.phone) {
         state.user = { name: data.profile.name, phone: data.profile.phone };
@@ -1357,11 +1678,16 @@
       }
       const adminBtn = document.getElementById("menu-admin-panel");
       const themeBtn = document.getElementById("menu-theme-toggle");
+      const seasonSetting = document.getElementById("admin-season-setting");
+      const seasonSelect = document.getElementById("admin-season-select");
       if (adminBtn) adminBtn.hidden = !state.isAdmin;
       if (themeBtn) themeBtn.hidden = !state.isAdmin;
+      if (seasonSetting) seasonSetting.hidden = !state.isAdmin;
+      if (seasonSelect) seasonSelect.value = state.seasonMode;
       if (state.isAdmin) {
         if (data.theme === "light" || data.theme === "dark") applyTheme(data.theme);
       }
+      if (previousSeason !== state.seasonMode) renderSeasonParticles();
       renderHome();
       renderCatalog();
       return data;
@@ -1412,4 +1738,7 @@
   }
 
   initialize();
+  window.setInterval(() => {
+    if (!document.hidden) checkAdminAccess();
+  }, 60000);
 })();
