@@ -1309,12 +1309,15 @@ class MiniAppFrontendTests(unittest.TestCase):
 
         self.assertIn('id="order-house-number"', index_html)
         self.assertIn('house_number: state.deliveryMode === "location" ? houseNumber : ""', app_js)
+        self.assertIn("houseInput.required = delivery && !savedHouseNumber", app_js)
+        self.assertIn("houseNumberFromAddress(selectedSavedAddress)", app_js)
         self.assertIn('fetch("/api/customer/addresses"', app_js)
         self.assertIn("/maps/dir/?api=1&destination=", app_js)
         self.assertIn('data-advisor-product="${escapeHTML(p.id)}"', app_js)
         self.assertIn('openProductDetail(product)', app_js)
         self.assertIn("islamic-umalqura", app_js)
         self.assertNotIn('id="menu-season-toggle"', index_html)
+        self.assertNotIn("Light attars", index_html)
 
 
 class AdminNotificationTests(unittest.IsolatedAsyncioTestCase):

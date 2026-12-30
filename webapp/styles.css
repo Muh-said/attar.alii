@@ -12,7 +12,7 @@
   --nav-bg: rgba(255, 255, 255, 0.94);
   --input-bg: #ffffff;
   --glass-fill: rgba(255, 255, 255, 0.24);
-  --glass-border: rgba(255, 255, 255, 0.42);
+  --glass-border: rgba(145, 105, 38, 0.3);
   --danger: #c94a4a;
 }
 
@@ -27,7 +27,7 @@
   --nav-bg: rgba(26, 24, 21, 0.95);
   --input-bg: #1a1815;
   --glass-fill: rgba(255, 255, 255, 0.09);
-  --glass-border: rgba(255, 255, 255, 0.2);
+  --glass-border: rgba(255, 255, 255, 0.4);
 }
 
 #snow-canvas {
@@ -1147,8 +1147,10 @@ body {
 }
 
 .btn-gold-pill {
-  background-image: linear-gradient(135deg, rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0.04));
-  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.48), 0 8px 22px rgba(158, 116, 39, 0.24);
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.02)), var(--gold-grad);
+  border-color: var(--gold-solid);
+  color: var(--gold-text);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.48), 0 8px 22px rgba(158, 116, 39, 0.3);
 }
 
 .btn-outline-pill,

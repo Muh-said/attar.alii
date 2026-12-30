@@ -423,8 +423,15 @@
     const houseInput = document.getElementById("order-house-number");
     const savedGroup = document.getElementById("saved-address-options");
     const savedSelect = document.getElementById("saved-address-select");
-    if (houseGroup) houseGroup.hidden = !delivery;
-    if (houseInput) houseInput.required = delivery;
+    const savedAddress = state.savedAddresses.find(
+      (address) => String(address.id) === String(state.deliveryCoordinates?.savedId || "")
+    );
+    const savedHouseNumber = savedAddress ? houseNumberFromAddress(savedAddress) : "";
+    if (houseGroup) houseGroup.hidden = !delivery || Boolean(savedHouseNumber);
+    if (houseInput) {
+      houseInput.required = delivery && !savedHouseNumber;
+      if (savedHouseNumber) houseInput.value = savedHouseNumber;
+    }
     if (savedGroup) savedGroup.hidden = !delivery || state.savedAddresses.length === 0;
     if (savedSelect) {
       const selectedId = state.deliveryCoordinates?.savedId || "";
@@ -466,12 +473,15 @@
     try {
       const parsed = new URL(raw);
       if (parsed.hostname === "maps.google.com" || parsed.hostname === "www.google.com") {
-        const house = raw.match(/,\s*uy\s+(.+)$/i)?.[1];
+        const house = houseNumberFromAddress(address);
         return `${tr("mapPinAddress", "Xaritadagi manzil")}${house ? `, uy ${house}` : ""}`;
       }
     } catch {}
     return raw;
   };
+
+  const houseNumberFromAddress = (address) =>
+    String(address.address_text || "").match(/,\s*uy\s+([^,]+)$/i)?.[1]?.trim() || "";
 
   const renderProfile = () => {
     const name = state.user.name || "Mehmon";
@@ -757,15 +767,6 @@
     });
   });
 
-  document.querySelectorAll("#catalog-light-filter .chip").forEach((chip) => {
-    chip.addEventListener("click", () => {
-      document.querySelectorAll("#catalog-light-filter .chip").forEach((c) => c.classList.remove("active"));
-      chip.classList.add("active");
-      state.catalogFilter = chip.dataset.light;
-      renderCatalog();
-    });
-  });
-
   document.querySelectorAll("#catalog-type-chips .chip").forEach((chip) => {
     chip.addEventListener("click", () => {
       document.querySelectorAll("#catalog-type-chips .chip").forEach((c) => c.classList.remove("active"));
@@ -874,6 +875,7 @@
     state.deliveryCoordinates = { lat: Number(address.lat), lng: Number(address.lng), savedId: address.id };
     state.deliveryLocation = readableAddress(address);
     document.getElementById("checkout-address-status").textContent = state.deliveryLocation;
+    renderCheckout();
   });
 
   document.getElementById("checkout-form")?.addEventListener("submit", async (e) => {
@@ -890,7 +892,12 @@
         free_id: item.freeId,
       })));
     const coordinates = state.deliveryMode === "location" ? state.deliveryCoordinates : null;
-    const houseNumber = document.getElementById("order-house-number")?.value.trim() || "";
+    const selectedSavedAddress = coordinates?.savedId
+      ? state.savedAddresses.find((address) => String(address.id) === String(coordinates.savedId))
+      : null;
+    const houseNumber = selectedSavedAddress
+      ? houseNumberFromAddress(selectedSavedAddress)
+      : document.getElementById("order-house-number")?.value.trim() || "";
     if (state.deliveryMode === "location" && !coordinates) {
       showToast(tr("locationRequired", "Yetkazib berish uchun joylashuvni tanlang yoki yuboring."));
       return;
