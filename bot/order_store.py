@@ -377,18 +377,28 @@ def set_customer_profile(database_path: Path, telegram_id: int, name: str, phone
     clean_phone = phone.strip()
     if not 1 <= len(clean_name) <= 100 or len(clean_phone) < 9:
         return None
-    profile = register_customer_from_webapp(database_path, telegram_id, clean_phone, clean_name)
+    profile = get_customer_by_telegram(database_path, telegram_id)
     if profile is None:
-        return None
-    with closing(sqlite3.connect(database_path)) as connection:
-        ensure_schema(connection)
-        connection.execute(
-            """UPDATE users SET name = ?, phone = ? WHERE id = (
-                 SELECT user_id FROM telegram_links WHERE telegram_id = ? AND tenant_id = ?
-               )""",
-            (clean_name, clean_phone, telegram_id, TENANT_ID),
+        profile = register_customer_from_webapp(
+            database_path, telegram_id, clean_phone, clean_name
         )
-        connection.commit()
+        if profile is None:
+            return None
+    try:
+        with closing(sqlite3.connect(database_path)) as connection, connection:
+            ensure_schema(connection)
+            other_owner = connection.execute(
+                "SELECT 1 FROM users WHERE tenant_id = ? AND phone = ? AND id != ?",
+                (TENANT_ID, clean_phone, int(profile["id"])),
+            ).fetchone()
+            if other_owner is not None:
+                return None
+            connection.execute(
+                "UPDATE users SET name = ?, phone = ? WHERE id = ? AND tenant_id = ?",
+                (clean_name, clean_phone, int(profile["id"]), TENANT_ID),
+            )
+    except sqlite3.IntegrityError:
+        return None
     return get_customer_by_telegram(database_path, telegram_id)
 
 

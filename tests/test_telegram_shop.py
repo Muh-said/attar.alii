@@ -23,14 +23,14 @@ from bot.business_hours import closed_message
 from bot.greetings import build_greeting_message, greeting_period
 from bot.geocoding import reverse_geocode
 from bot.keyboards import main_menu_keyboard
-from bot.main import InvalidInitData, api_admin_analytics, api_admin_create_product, api_admin_delete_product, api_admin_send_view_report, api_admin_update_product, api_admin_users, api_config, api_create_order, api_new_products, api_product_image, api_products, api_record_product_views, import_channel_product_message, import_forwarded_channel_product, normalize_phone, save_and_notify_guest_order, save_and_notify_order, show_menu, validate_telegram_init_data, version_webapp_url
+from bot.main import InvalidInitData, api_admin_analytics, api_admin_create_product, api_admin_delete_product, api_admin_send_view_report, api_admin_update_product, api_admin_users, api_config, api_create_order, api_customer_addresses, api_new_products, api_profile, api_product_image, api_products, api_record_product_views, import_channel_product_message, import_forwarded_channel_product, normalize_phone, save_and_notify_guest_order, save_and_notify_order, show_menu, validate_telegram_init_data, version_webapp_url
 from bot.main import _CHAT_REQUESTS, api_chat
 from bot.main import api_admin_assign_order, api_admin_orders, api_customer_language, api_customer_order, api_customer_orders, api_courier_claim, api_courier_location, api_courier_orders, api_courier_status
 from bot.main import RegistrationState
 from bot.notifications import notify_admin
 from bot.orders import build_order, format_delivery_address
 from bot.operations import notify_customer_order_status
-from bot.order_store import add_admin, create_product, deactivate_product, get_customer_by_telegram, get_products, is_admin, link_customer_phone, list_customer_orders, list_removable_admins, remove_admin, save_order, set_customer_name, set_product_availability, upsert_channel_product
+from bot.order_store import add_admin, add_saved_address, create_product, deactivate_product, get_customer_by_telegram, get_products, is_admin, link_customer_phone, list_customer_orders, list_removable_admins, remove_admin, save_order, set_customer_name, set_product_availability, upsert_channel_product
 from bot.order_store import add_courier, get_customer_order, get_delivery_order, set_customer_language
 from bot.telegram_shop import (
     cart_keyboard,
@@ -830,6 +830,44 @@ class WebProfileApiTests(unittest.IsolatedAsyncioTestCase):
         })
 
 
+class ProfileAndAddressApiTests(unittest.IsolatedAsyncioTestCase):
+    async def test_profile_requires_valid_init_data_and_rejects_phone_conflict(self):
+        token = "profile-api-test"
+        with TemporaryDirectory() as temp_dir:
+            database_path = Path(temp_dir) / "profile.sqlite3"
+            link_customer_phone(database_path, 7001, "+998907001001")
+            request = SimpleNamespace(
+                headers={"X-Telegram-Init-Data": _signed_init_data(7002, token)},
+                json=AsyncMock(return_value={"name": "Second", "phone": "+998 90 700 10 01"}),
+            )
+            invalid_request = SimpleNamespace(headers={}, json=AsyncMock(return_value={}))
+            with patch("bot.main.DATABASE_PATH", database_path), patch("bot.main.BOT_TOKEN", token):
+                self.assertEqual((await api_profile(invalid_request)).status, 401)
+                conflict = await api_profile(request)
+
+            self.assertEqual(conflict.status, 400)
+            self.assertIn("linked to another", json.loads(conflict.text)["error"])
+
+    async def test_customer_addresses_are_authenticated_and_scoped(self):
+        token = "addresses-api-test"
+        with TemporaryDirectory() as temp_dir:
+            database_path = Path(temp_dir) / "addresses.sqlite3"
+            profile = link_customer_phone(database_path, 7101, "+998907101001")
+            add_saved_address(database_path, int(profile["id"]), 41.3, 69.2, "Toshkent, uy 17")
+            request = SimpleNamespace(
+                headers={"X-Telegram-Init-Data": _signed_init_data(7101, token)}
+            )
+            unauthenticated = SimpleNamespace(headers={})
+            with patch("bot.main.DATABASE_PATH", database_path), patch("bot.main.BOT_TOKEN", token):
+                self.assertEqual((await api_customer_addresses(unauthenticated)).status, 401)
+                response = await api_customer_addresses(request)
+
+            self.assertEqual(response.status, 200)
+            addresses = json.loads(response.text)["addresses"]
+            self.assertEqual(len(addresses), 1)
+            self.assertEqual((addresses[0]["lat"], addresses[0]["lng"]), (41.3, 69.2))
+
+
 class WebOrderApiTests(unittest.IsolatedAsyncioTestCase):
     async def test_guest_order_status_does_not_message_telegram_id_zero(self):
         bot = SimpleNamespace(send_message=AsyncMock())
@@ -881,6 +919,38 @@ class WebOrderApiTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(notified)
             self.assertFalse(invoice_sent)
             self.assertIsNone(notifier.await_args.args[4])
+
+    async def test_guest_delivery_requires_and_persists_house_number(self):
+        product_id = next(iter(PRODUCTS))
+        payload = {
+            "items": [{"id": product_id, "size_ml": 10, "quantity": 1}],
+            "name": "Web customer", "phone": "+998901234567",
+            "fulfillment": "delivery", "payment_method": "on_receipt",
+            "address": "https://maps.google.com/?q=41.3,69.2", "lat": 41.3, "lng": 69.2,
+            "note": "", "idempotency_key": "guest-delivery-test",
+        }
+        with TemporaryDirectory() as temp_dir:
+            database_path = Path(temp_dir) / "guest-delivery.sqlite3"
+            dependencies = (
+                patch("bot.main.DATABASE_PATH", database_path),
+                patch("bot.main.ADMIN_CHAT_ID", "9001"),
+                patch("bot.main.get_products", return_value=PRODUCTS),
+                patch("bot.main.closed_message", return_value=None),
+                patch("bot.main.schedule_post_order_tasks"),
+                patch("bot.main.notify_admin", new=AsyncMock(return_value=True)),
+            )
+            with dependencies[0], dependencies[1], dependencies[2], dependencies[3], dependencies[4], dependencies[5]:
+                with self.assertRaises(ValueError):
+                    await save_and_notify_guest_order(SimpleNamespace(), dict(payload))
+
+                payload["house_number"] = "17/7"
+                order_id, _, notified, _ = await save_and_notify_guest_order(
+                    SimpleNamespace(), payload
+                )
+
+            stored = get_delivery_order(database_path, order_id)
+            self.assertTrue(notified)
+            self.assertIn("uy 17/7", stored["address"])
 
     async def test_unsigned_guest_cannot_request_telegram_payment(self):
         request = SimpleNamespace(
@@ -1229,6 +1299,22 @@ class MiniAppFrontendTests(unittest.TestCase):
         self.assertIn("loadAdminAnalytics", app_js)
         self.assertIn("loadAdminUsers", app_js)
         self.assertIn("/api/admin/send-view-report", app_js)
+
+    def test_delivery_house_saved_addresses_and_auto_seasons_are_wired(self):
+        from pathlib import Path
+
+        webapp = Path(__file__).resolve().parents[1] / "webapp"
+        app_js = (webapp / "app.js").read_text(encoding="utf-8")
+        index_html = (webapp / "index.html").read_text(encoding="utf-8")
+
+        self.assertIn('id="order-house-number"', index_html)
+        self.assertIn('house_number: state.deliveryMode === "location" ? houseNumber : ""', app_js)
+        self.assertIn('fetch("/api/customer/addresses"', app_js)
+        self.assertIn("/maps/dir/?api=1&destination=", app_js)
+        self.assertIn('data-advisor-product="${escapeHTML(p.id)}"', app_js)
+        self.assertIn('openProductDetail(product)', app_js)
+        self.assertIn("islamic-umalqura", app_js)
+        self.assertNotIn('id="menu-season-toggle"', index_html)
 
 
 class AdminNotificationTests(unittest.IsolatedAsyncioTestCase):

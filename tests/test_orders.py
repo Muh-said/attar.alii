@@ -7,7 +7,7 @@ from typing import Any, TypedDict, cast
 from unittest.mock import patch
 
 from bot.catalog import PRODUCTS
-from bot.orders import InvalidOrder, build_order
+from bot.orders import InvalidOrder, build_order, format_delivery_address
 from bot.order_store import (
     TENANT_ID,
     add_courier,
@@ -81,6 +81,17 @@ class BuildOrderTests(unittest.TestCase):
         self.assertEqual(order.total, PRODUCTS["gaba"]["prices"]["10"] * 2)
         self.assertEqual(order.lines[0].unit_price, PRODUCTS["gaba"]["prices"]["10"])
 
+    def test_delivery_address_requires_house_number_without_duplicating_saved_suffix(self):
+        with self.assertRaises(ValueError):
+            format_delivery_address("Toshkent, Chilonzor", "")
+        self.assertEqual(
+            format_delivery_address("Toshkent, Chilonzor", "17/7"),
+            "Toshkent, Chilonzor, uy 17/7",
+        )
+        self.assertEqual(
+            format_delivery_address("Toshkent, Chilonzor, uy 17/7", "17/7"),
+            "Toshkent, Chilonzor, uy 17/7",
+        )
     def test_selected_size_uses_server_price_and_multiple_sizes_are_allowed(self):
         payload = self.valid_payload()
         payload["items"] = [

@@ -52,6 +52,25 @@ _CHAT_REQUESTS: dict[int, list[float]] = {}
 def schedule_post_order_tasks(order: Any, telegram_id: int, customer_name: str) -> None:
     asyncio.create_task(sync_order_reports(DATABASE_PATH))
     asyncio.create_task(record_order_sales(order, f"ID: {telegram_id} ({customer_name})"))
+
+
+async def notify_admin_reliably(
+    bot: Bot,
+    admin_chat_id: str,
+    order_id: str,
+    order: Any,
+    telegram_id: int | None,
+    telegram_username: str = "",
+) -> bool:
+    if not parse_admin_chat_ids(admin_chat_id):
+        return await notify_admin(bot, admin_chat_id, order_id, order, telegram_id, telegram_username)
+    for attempt in range(3):
+        if await notify_admin(bot, admin_chat_id, order_id, order, telegram_id, telegram_username):
+            return True
+        if attempt < 2:
+            await asyncio.sleep(0.75 * (attempt + 1))
+    logger.error("Admin notification retries exhausted for order #%s", order_id)
+    return False
 from bot.order_store import (
     assign_delivery_order,
     add_saved_address,
@@ -69,6 +88,7 @@ from bot.order_store import (
     list_admin_users,
     list_admin_delivery_orders,
     list_available_delivery_orders,
+    list_saved_addresses,
     list_courier_delivery_orders,
     list_couriers,
     list_customer_orders,
@@ -211,6 +231,16 @@ def normalize_phone(phone: str) -> str:
     if len(digits) != 12 or not digits.startswith("998"):
         raise ValueError("Telefon raqam +998XXXXXXXXX formatida bo'lishi kerak.")
     return "+" + digits
+
+
+def saved_address_label(address: str) -> str:
+    parsed = urlparse(address)
+    if parsed.hostname not in {"maps.google.com", "www.google.com"}:
+        return address
+    suffix = ""
+    if ", uy " in address:
+        suffix = ", uy " + address.rsplit(", uy ", 1)[1]
+    return f"Joylashuv xaritada{suffix}"
 
 
 class InvalidInitData(ValueError):
@@ -460,17 +490,12 @@ async def save_and_notify_order(
         except ValueError as exc:
             raise InvalidOrder(str(exc)) from exc
     if payload.get("fulfillment") == "delivery":
-        lat = payload.get("lat")
-        lng = payload.get("lng")
-        if lat is None or lng is None:
-            try:
-                payload["address"] = format_delivery_address(
-                    payload.get("address", ""), payload.get("house_number", "")
-                )
-            except ValueError as exc:
-                raise InvalidOrder(str(exc)) from exc
-        elif not str(payload.get("house_number", "")).strip():
-            payload["address"] = str(payload.get("address", "")).strip()
+        try:
+            payload["address"] = format_delivery_address(
+                payload.get("address", ""), payload.get("house_number", "")
+            )
+        except ValueError as exc:
+            raise InvalidOrder(str(exc)) from exc
     order = build_order(payload, telegram_name=telegram_name, products=get_products(DATABASE_PATH))
     if profile is None:
         profile = register_customer_from_webapp(
@@ -506,7 +531,7 @@ async def save_and_notify_order(
     if is_loyalty_reward_order(DATABASE_PATH, order_id):
         order = replace(order, total=0, payment_method="on_receipt", loyalty_reward=True)
     schedule_post_order_tasks(order, telegram_id, order.customer_name)
-    admin_notified = await notify_admin(
+    admin_notified = await notify_admin_reliably(
         bot, ADMIN_CHAT_ID, order_id, order, telegram_id, username
     )
     if order.lat is not None and order.lng is not None:
@@ -515,7 +540,7 @@ async def save_and_notify_order(
             cast(int, profile["id"]),
             order.lat,
             order.lng,
-            order.address,
+            saved_address_label(order.address),
         )
     invoice_sent = False
     if order.payment_method == "telegram" and admin_notified:
@@ -541,24 +566,19 @@ async def receive_order(message: Message, bot: Bot) -> None:
         raw_payload = json.loads(raw_data)
         if not isinstance(raw_payload, dict):
             raise InvalidOrder("Buyurtma ma'lumotlari noto'g'ri.")
-        payload = cast(dict[str, Any], raw_payload)
+        payload = cast(dict[str, object], raw_payload)
         profile = get_customer_by_telegram(DATABASE_PATH, customer.id)
         if profile is None:
             raise InvalidOrder("Buyurtma berish uchun avval botda /start orqali ro'yxatdan o'ting.")
         payload["name"] = str(profile.get("name") or payload.get("name") or customer.full_name).strip()
         payload["phone"] = str(profile.get("phone") or payload.get("phone") or "").strip()
         if payload.get("fulfillment") == "delivery":
-            lat = payload.get("lat")
-            lng = payload.get("lng")
-            if lat is None or lng is None:
-                try:
-                    payload["address"] = format_delivery_address(
-                        payload.get("address", ""), payload.get("house_number", "")
-                    )
-                except ValueError as exc:
-                    raise InvalidOrder(str(exc)) from exc
-            elif not str(payload.get("house_number", "")).strip():
-                payload["address"] = str(payload.get("address", "")).strip()
+            try:
+                payload["address"] = format_delivery_address(
+                    payload.get("address", ""), payload.get("house_number", "")
+                )
+            except ValueError as exc:
+                raise InvalidOrder(str(exc)) from exc
         raw_idempotency_key = cast(Any, payload).get("idempotency_key")
         idempotency_key = (
             f"{profile['id']}:{raw_idempotency_key}"
@@ -587,10 +607,10 @@ async def receive_order(message: Message, bot: Bot) -> None:
             cast(int, profile["id"]),
             order.lat,
             order.lng,
-            order.address,
+            saved_address_label(order.address),
         )
     schedule_post_order_tasks(order, customer.id, order.customer_name)
-    admin_notified = await notify_admin(
+    admin_notified = await notify_admin_reliably(
         bot, ADMIN_CHAT_ID, order_id, order, customer.id, customer.username or ""
     )
     if order.payment_method == "telegram":
@@ -642,7 +662,6 @@ async def api_config(request: web.Request) -> web.Response:
         "is_admin": admin_id is not None,
         "is_courier": courier_member,
         "theme": get_app_setting(DATABASE_PATH, "theme", "light"),
-        "season": get_app_setting(DATABASE_PATH, "season", "auto"),
     })
 
 
@@ -654,18 +673,25 @@ async def api_profile(request: web.Request) -> web.Response:
         telegram_id = telegram_user.get("id")
         if isinstance(telegram_id, bool) or not isinstance(telegram_id, int):
             raise InvalidInitData("Valid Telegram login required.")
-        payload = await request.json()
-        if not isinstance(payload, dict):
+        raw_payload = await request.json()
+        if not isinstance(raw_payload, dict):
             raise InvalidOrder("Invalid profile.")
+        payload = cast(dict[str, object], raw_payload)
         name = payload.get("name")
         phone = payload.get("phone")
         if not isinstance(name, str) or not isinstance(phone, str):
             raise InvalidOrder("Name and phone are required.")
-        profile = set_customer_profile(DATABASE_PATH, telegram_id, name, phone)
+        try:
+            normalized_phone = normalize_phone(phone)
+        except ValueError as exc:
+            raise InvalidOrder(str(exc)) from exc
+        profile = set_customer_profile(DATABASE_PATH, telegram_id, name, normalized_phone)
         if profile is None:
-            raise InvalidOrder("Name or phone is invalid.")
+            raise InvalidOrder("This phone number is linked to another Telegram account.")
         return web.json_response({"ok": True, "profile": {"name": profile["name"], "phone": profile["phone"]}})
-    except (InvalidInitData, InvalidOrder, json.JSONDecodeError, web.HTTPBadRequest) as exc:
+    except InvalidInitData as exc:
+        return web.json_response({"ok": False, "error": str(exc)}, status=401)
+    except (InvalidOrder, json.JSONDecodeError, web.HTTPBadRequest) as exc:
         return web.json_response({"ok": False, "error": str(exc)}, status=400)
 
 
@@ -676,7 +702,6 @@ async def api_admin_get_settings(request: web.Request) -> web.Response:
     return web.json_response({
         "ok": True,
         "theme": get_app_setting(DATABASE_PATH, "theme", "light"),
-        "season": get_app_setting(DATABASE_PATH, "season", "auto"),
     })
 
 
@@ -685,18 +710,15 @@ async def api_admin_settings(request: web.Request) -> web.Response:
     if isinstance(admin_id, web.Response):
         return admin_id
     try:
-        payload = await request.json()
-        if not isinstance(payload, dict):
+        raw_payload = await request.json()
+        if not isinstance(raw_payload, dict):
             raise InvalidOrder("Invalid settings.")
+        payload = cast(dict[str, Any], raw_payload)
         theme = payload.get("theme")
-        season = payload.get("season")
-        if theme not in {"light", "dark"}:
+        if not isinstance(theme, str) or theme not in {"light", "dark"}:
             raise InvalidOrder("Invalid theme.")
-        if season not in {"auto", "winter", "autumn", "spring"}:
-            raise InvalidOrder("Invalid season.")
         set_app_setting(DATABASE_PATH, "theme", str(theme))
-        set_app_setting(DATABASE_PATH, "season", str(season))
-        return web.json_response({"ok": True, "theme": theme, "season": season})
+        return web.json_response({"ok": True, "theme": theme})
     except (InvalidOrder, json.JSONDecodeError, web.HTTPBadRequest) as exc:
         return web.json_response({"ok": False, "error": str(exc)}, status=400)
 
@@ -1021,6 +1043,13 @@ async def api_customer_orders(request: web.Request) -> web.Response:
     if isinstance(user_id, web.Response):
         return user_id
     return web.json_response({"orders": list_customer_orders(DATABASE_PATH, user_id)})
+
+
+async def api_customer_addresses(request: web.Request) -> web.Response:
+    user_id = _customer_request_user_id(request)
+    if isinstance(user_id, web.Response):
+        return user_id
+    return web.json_response({"addresses": list_saved_addresses(DATABASE_PATH, user_id)})
 
 
 async def api_customer_language(request: web.Request) -> web.Response:
@@ -1456,6 +1485,13 @@ async def save_and_notify_guest_order(
     unavailable_message = closed_message()
     if unavailable_message:
         raise InvalidOrder(unavailable_message)
+    if payload.get("fulfillment") == "delivery":
+        try:
+            payload["address"] = format_delivery_address(
+                payload.get("address", ""), payload.get("house_number", "")
+            )
+        except ValueError as exc:
+            raise InvalidOrder(str(exc)) from exc
     order = build_order(payload, products=get_products(DATABASE_PATH))
     raw_idempotency_key = payload.get("idempotency_key")
     idempotency_key = None
@@ -1472,7 +1508,7 @@ async def save_and_notify_guest_order(
         idempotency_key=idempotency_key,
     )
     schedule_post_order_tasks(order, 0, order.customer_name)
-    admin_notified = await notify_admin(
+    admin_notified = await notify_admin_reliably(
         bot, ADMIN_CHAT_ID, order_id, order, None
     )
     return order_id, order.total, admin_notified, False
@@ -1532,6 +1568,7 @@ async def main() -> None:
     app.router.add_get("/api/admin/orders", api_admin_orders)
     app.router.add_post("/api/admin/orders/{order_id}/assign", api_admin_assign_order)
     app.router.add_get("/api/customer/orders", api_customer_orders)
+    app.router.add_get("/api/customer/addresses", api_customer_addresses)
     app.router.add_post("/api/customer/language", api_customer_language)
     app.router.add_post("/api/profile", api_profile)
     app.router.add_get("/api/admin/settings", api_admin_get_settings)

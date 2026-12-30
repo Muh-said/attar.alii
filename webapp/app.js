@@ -22,10 +22,10 @@
     user: JSON.parse(localStorage.getItem("ma_user") || '{"name":"Mehmon","phone":""}'),
     theme: localStorage.getItem("ma_theme") || "light",
     lang: localStorage.getItem("ma_lang") || "O'zbekcha",
-    seasonMode: localStorage.getItem("ma_season") || "auto",
     deliveryMode: "pickup",
     deliveryLocation: "Olib ketish",
     deliveryCoordinates: null,
+    savedAddresses: [],
     naborSelection: [],
     isAdmin: false,
     orders: JSON.parse(localStorage.getItem("ma_orders") || "[]"),
@@ -73,33 +73,42 @@
   };
 
   const detectAutoSeason = () => {
-    const m = new Date().getMonth() + 1;
-    if (m >= 12 || m <= 2) return "winter";
-    if (m >= 9 && m <= 11) return "autumn";
+    const now = new Date();
+    const hijriMonth = Number(new Intl.DateTimeFormat("en-u-ca-islamic-umalqura", {
+      month: "numeric",
+      timeZone: "Asia/Tashkent",
+    }).formatToParts(now).find((part) => part.type === "month")?.value);
+    if (hijriMonth === 9) return "ramadan";
+    const month = Number(new Intl.DateTimeFormat("en", {
+      month: "numeric",
+      timeZone: "Asia/Tashkent",
+    }).format(now));
+    if (month === 12 || month <= 2) return "winter";
+    if (month >= 9 && month <= 11) return "autumn";
     return "spring";
   };
 
+  let seasonalFrame = 0;
   const renderSeasonParticles = () => {
-    const activeSeason = state.seasonMode === "auto" ? detectAutoSeason() : state.seasonMode;
+    const activeSeason = detectAutoSeason();
     const canvas = document.getElementById("snow-canvas");
-    if (canvas) {
-      canvas.hidden = activeSeason !== "winter";
-    }
-    const layer = document.getElementById("snow-layer");
-    const garland = null;
     const splashSub = document.getElementById("splash-season-text");
-    const seasonLabel = document.getElementById("season-menu-label");
-
-    if (seasonLabel) {
-      const locale = I18N[state.lang] || I18N["O'zbekcha"];
-      seasonLabel.textContent = `${locale.season}: ${locale.seasons[state.seasonMode] || locale.seasons.auto}`;
+    if (splashSub) {
+      splashSub.textContent = activeSeason === "winter"
+        ? "Qishki kolleksiya · Extra Original Parfum"
+        : "Extra Original Parfum";
     }
-
-    if (splashSub) splashSub.textContent = activeSeason === "winter" ? "Qishki kolleksiya · Extra Original Parfum" : "Extra Original Parfum";
-
-    if (!canvas || activeSeason !== "winter") return;
+    if (seasonalFrame) cancelAnimationFrame(seasonalFrame);
+    if (!canvas) return;
+    const enabled = ["winter", "autumn", "ramadan"].includes(activeSeason);
+    canvas.hidden = !enabled;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
+    if (!enabled) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      return;
+    }
+
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const ratio = Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = Math.floor(window.innerWidth * ratio);
@@ -107,29 +116,59 @@
     canvas.style.width = `${window.innerWidth}px`;
     canvas.style.height = `${window.innerHeight}px`;
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-    const flakes = Array.from({ length: reduced ? 24 : 70 }, () => ({
+    const particles = Array.from({ length: reduced ? 26 : 64 }, () => ({
       x: Math.random() * window.innerWidth,
       y: Math.random() * window.innerHeight,
-      r: 1.2 + Math.random() * 2.8,
-      v: 0.25 + Math.random() * 0.75,
+      size: 1.2 + Math.random() * 2.8,
+      speed: 0.2 + Math.random() * 0.7,
+      drift: (Math.random() - 0.5) * 0.45,
+      angle: Math.random() * Math.PI * 2,
     }));
     const draw = () => {
-      ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
-      const navTop = window.innerHeight - 74;
-      ctx.fillStyle = "rgba(255,255,255,0.88)";
-      for (const flake of flakes) {
-        ctx.beginPath();
-        ctx.arc(flake.x, flake.y, flake.r, 0, Math.PI * 2);
-        ctx.fill();
-        if (!reduced) {
-          flake.y += flake.v;
-          flake.x += Math.sin(flake.y * 0.01) * 0.18;
-          if (flake.y > navTop) { flake.y = -5; flake.x = Math.random() * window.innerWidth; }
+      const width = window.innerWidth;
+      const height = window.innerHeight;
+      const navTop = height - 76;
+      ctx.clearRect(0, 0, width, height);
+      particles.forEach((particle) => {
+        ctx.save();
+        ctx.translate(particle.x, particle.y);
+        ctx.rotate(particle.angle);
+        if (activeSeason === "winter") {
+          ctx.fillStyle = "rgba(255,255,255,0.86)";
+          ctx.beginPath();
+          ctx.arc(0, 0, particle.size, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (activeSeason === "autumn") {
+          ctx.fillStyle = "rgba(194,126,56,0.55)";
+          ctx.beginPath();
+          ctx.ellipse(0, 0, particle.size * 1.5, particle.size * 0.65, 0, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.fillStyle = "rgba(223,190,112,0.72)";
+          ctx.fillRect(-particle.size / 2, -particle.size / 2, particle.size, particle.size);
         }
+        ctx.restore();
+        if (!reduced) {
+          particle.y += particle.speed;
+          particle.x += particle.drift;
+          particle.angle += 0.003;
+          if (particle.y > navTop) {
+            particle.y = -6;
+            particle.x = Math.random() * width;
+          }
+        }
+      });
+      if (activeSeason === "winter") {
+        ctx.fillStyle = "rgba(255,255,255,0.78)";
+        ctx.beginPath();
+        ctx.moveTo(0, navTop);
+        ctx.quadraticCurveTo(width * 0.48, navTop - 8, width, navTop);
+        ctx.lineTo(width, navTop + 6);
+        ctx.lineTo(0, navTop + 6);
+        ctx.closePath();
+        ctx.fill();
       }
-      ctx.fillStyle = "rgba(255,255,255,0.82)";
-      ctx.fillRect(0, navTop - 10, window.innerWidth, 10);
-      if (!reduced) requestAnimationFrame(draw);
+      if (!reduced) seasonalFrame = requestAnimationFrame(draw);
     };
     draw();
   };
@@ -164,6 +203,7 @@
     card.className = "product-card";
     const typeLabel = product.type === "original" ? "Original" : "Dekant";
     const isAvailable = product.is_available !== false;
+    card.classList.toggle("unavailable", !isAvailable);
     const firstMl = Object.keys(product.prices || {})[0] || 10;
 
     card.setAttribute("data-open-product", "true");
@@ -217,7 +257,7 @@
         }
         return;
       }
-      if (product.outOfStock) {
+      if (!isAvailable || product.outOfStock) {
         showToast(tr("soldOut", "Hozircha bu mahsulot qolmadi"));
         return;
       }
@@ -378,6 +418,59 @@
 
   const renderCheckout = () => {
     document.getElementById("checkout-total-price").textContent = formatPrice(getCartTotal());
+    const delivery = state.deliveryMode === "location";
+    const houseGroup = document.getElementById("house-number-group");
+    const houseInput = document.getElementById("order-house-number");
+    const savedGroup = document.getElementById("saved-address-options");
+    const savedSelect = document.getElementById("saved-address-select");
+    if (houseGroup) houseGroup.hidden = !delivery;
+    if (houseInput) houseInput.required = delivery;
+    if (savedGroup) savedGroup.hidden = !delivery || state.savedAddresses.length === 0;
+    if (savedSelect) {
+      const selectedId = state.deliveryCoordinates?.savedId || "";
+      savedSelect.innerHTML = `<option value="">${tr("savedAddressChoose", "Saqlangan manzilni tanlang")}</option>` +
+        state.savedAddresses.map((address) => `<option value="${escapeHTML(address.id)}" ${String(address.id) === String(selectedId) ? "selected" : ""}>${escapeHTML(readableAddress(address))}</option>`).join("");
+    }
+  };
+
+  const loadSavedAddresses = async () => {
+    try {
+      if (tg?.initData) {
+        const response = await fetch("/api/customer/addresses", {
+          headers: { "X-Telegram-Init-Data": tg.initData },
+          cache: "no-store",
+        });
+        if (response.ok) {
+          const result = await response.json();
+          state.savedAddresses = Array.isArray(result.addresses) ? result.addresses : [];
+        }
+      } else {
+        state.savedAddresses = JSON.parse(localStorage.getItem("ma_saved_addresses") || "[]");
+      }
+    } catch {
+      state.savedAddresses = [];
+    }
+    renderCheckout();
+  };
+
+  const mapsDirectionUrl = (address) => {
+    const lat = Number(address.lat);
+    const lng = Number(address.lng);
+    return Number.isFinite(lat) && Number.isFinite(lng)
+      ? `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`
+      : "#";
+  };
+
+  const readableAddress = (address) => {
+    const raw = String(address.address_text || "");
+    try {
+      const parsed = new URL(raw);
+      if (parsed.hostname === "maps.google.com" || parsed.hostname === "www.google.com") {
+        const house = raw.match(/,\s*uy\s+(.+)$/i)?.[1];
+        return `${tr("mapPinAddress", "Xaritadagi manzil")}${house ? `, uy ${house}` : ""}`;
+      }
+    } catch {}
+    return raw;
   };
 
   const renderProfile = () => {
@@ -613,17 +706,22 @@
       showToast(tr("noName", "Majburiy maydonlarni to'ldiring."));
       return;
     }
-    state.user = { name, phone };
-    localStorage.setItem("ma_user", JSON.stringify(state.user));
     if (tg?.initData) {
       try {
-        await fetch("/api/profile", {
+        const response = await fetch("/api/profile", {
           method: "POST",
           headers: { "Content-Type": "application/json", "X-Telegram-Init-Data": tg.initData },
-          body: JSON.stringify(state.user),
+          body: JSON.stringify({ name, phone }),
         });
-      } catch {}
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok || !result.ok) throw new Error(result.error || tr("profileSaveFailed", "Profil saqlanmadi."));
+      } catch (error) {
+        showToast(error.message || tr("profileSaveFailed", "Profil saqlanmadi."));
+        return;
+      }
     }
+    state.user = { name, phone };
+    localStorage.setItem("ma_user", JSON.stringify(state.user));
     navigate("screen-home");
   });
 
@@ -633,9 +731,13 @@
       showToast(tr("telegramOnly", "Open this option inside Telegram."));
       return;
     }
-    state.user = { name: tgUser.first_name || "Telegram", phone: "" };
-    localStorage.setItem("ma_user", JSON.stringify(state.user));
-    navigate("screen-home");
+    state.user = {
+      name: state.user.name || [tgUser.first_name, tgUser.last_name].filter(Boolean).join(" "),
+      phone: state.user.phone || "",
+    };
+    document.getElementById("login-name").value = state.user.name;
+    document.getElementById("login-phone").focus();
+    showToast(tr("profileRequired", "Ism va telefon raqamingizni bir marta kiriting."));
   });
 
   document.getElementById("home-search")?.addEventListener("input", (e) => {
@@ -719,9 +821,11 @@
   document.getElementById("btn-delivery-pickup")?.addEventListener("click", () => {
     state.deliveryMode = "pickup";
     state.deliveryLocation = "Olib ketish";
+    state.deliveryCoordinates = null;
     document.getElementById("btn-delivery-pickup").classList.add("active");
     document.getElementById("btn-delivery-location").classList.remove("active");
     document.getElementById("checkout-address-status").textContent = tr("pickupSelected", "Olib ketish tanlandi");
+    renderCheckout();
   });
 
   function requestDeliveryLocation() {
@@ -756,10 +860,20 @@
 
   document.getElementById("btn-delivery-location")?.addEventListener("click", () => {
     state.deliveryMode = "location";
+    state.deliveryCoordinates = null;
     const delivery = state.deliveryMode === "location";
     if (delivery) {
+      renderCheckout();
       requestDeliveryLocation();
     }
+  });
+
+  document.getElementById("saved-address-select")?.addEventListener("change", (event) => {
+    const address = state.savedAddresses.find((item) => String(item.id) === event.target.value);
+    if (!address) return;
+    state.deliveryCoordinates = { lat: Number(address.lat), lng: Number(address.lng), savedId: address.id };
+    state.deliveryLocation = readableAddress(address);
+    document.getElementById("checkout-address-status").textContent = state.deliveryLocation;
   });
 
   document.getElementById("checkout-form")?.addEventListener("submit", async (e) => {
@@ -776,12 +890,20 @@
         free_id: item.freeId,
       })));
     const coordinates = state.deliveryMode === "location" ? state.deliveryCoordinates : null;
+    const houseNumber = document.getElementById("order-house-number")?.value.trim() || "";
+    if (state.deliveryMode === "location" && !coordinates) {
+      showToast(tr("locationRequired", "Yetkazib berish uchun joylashuvni tanlang yoki yuboring."));
+      return;
+    }
     const payload = {
       name: state.user.name || "",
       phone: state.user.phone || "",
       fulfillment: state.deliveryMode === "location" ? "delivery" : "pickup",
       payment_method: "on_receipt",
-      address: state.deliveryMode === "location" ? state.deliveryLocation : "",
+      address: state.deliveryMode === "location"
+        ? (coordinates.savedId ? state.deliveryLocation : tr("mapPinAddress", "Xaritadagi manzil"))
+        : "",
+      house_number: state.deliveryMode === "location" ? houseNumber : "",
       lat: coordinates?.lat ?? null,
       lng: coordinates?.lng ?? null,
       note: document.getElementById("order-note").value.trim(),
@@ -810,6 +932,17 @@
 
       state.orders.unshift({ ...payload, total: result.total, order_id: result.order_id, createdAt: new Date().toLocaleString() });
       localStorage.setItem("ma_orders", JSON.stringify(state.orders));
+      if (coordinates && !tg?.initData) {
+        state.savedAddresses = [{
+          id: `local-${Date.now()}`,
+          lat: coordinates.lat,
+          lng: coordinates.lng,
+          address_text: `${payload.address}, uy ${houseNumber}`,
+        }, ...state.savedAddresses].slice(0, 5);
+        localStorage.setItem("ma_saved_addresses", JSON.stringify(state.savedAddresses));
+      } else if (coordinates) {
+        await loadSavedAddresses();
+      }
       state.cart = [];
       saveCart();
       showToast(tr("orderAccepted", "Buyurtma #{id} qabul qilindi!").replace("{id}", result.order_id));
@@ -838,21 +971,12 @@
     if (state.isAdmin) await saveAdminSettings();
   });
 
-  document.getElementById("menu-season-toggle")?.addEventListener("click", async () => {
-    const order = ["auto", "winter", "autumn", "spring"];
-    const next = order[(order.indexOf(state.seasonMode) + 1) % order.length];
-    state.seasonMode = next;
-    localStorage.setItem("ma_season", next);
-    renderSeasonParticles();
-    if (state.isAdmin) await saveAdminSettings();
-  });
-
   const saveAdminSettings = async () => {
     try {
       await fetch("/api/admin/settings", {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-Telegram-Init-Data": tg?.initData || "" },
-        body: JSON.stringify({ theme: state.theme, season: state.seasonMode }),
+        body: JSON.stringify({ theme: state.theme }),
       });
     } catch {}
   };
@@ -916,7 +1040,37 @@
     },
   };
 
-  const tr = (key, fallback) => (I18N[state.lang] || I18N["O'zbekcha"])[key] || fallback;
+  const UI_COPY = {
+    "O'zbekcha": {
+      savedAddressChoose: "Saqlangan manzilni tanlang", houseNumber: "Uy yoki xonadon raqami",
+      locationRequired: "Yetkazib berish uchun joylashuvni tanlang yoki yuboring.",
+      openMap: "Google Maps’da ochish", noSavedAddresses: "Saqlangan manzillar yo‘q",
+      profileRequired: "Ism va telefon raqamingizni bir marta kiriting.", profileSaveFailed: "Profil saqlanmadi.",
+      mapPinAddress: "Xaritadagi manzil",
+    },
+    "Кириллча": {
+      savedAddressChoose: "Сақланган манзилни танланг", houseNumber: "Уй ёки хонадон рақами",
+      locationRequired: "Етказиб бериш учун жойлашувни танланг ёки юборинг.",
+      openMap: "Google Maps’да очиш", noSavedAddresses: "Сақланган манзиллар йўқ",
+      profileRequired: "Исм ва телефон рақамингизни бир марта киритинг.", profileSaveFailed: "Профил сақланмади.",
+      mapPinAddress: "Харитадаги манзил",
+    },
+    "Русский": {
+      savedAddressChoose: "Выберите сохранённый адрес", houseNumber: "Номер дома или квартиры",
+      locationRequired: "Выберите сохранённый адрес или отправьте геопозицию.",
+      openMap: "Открыть в Google Maps", noSavedAddresses: "Сохранённых адресов нет",
+      profileRequired: "Один раз укажите имя и номер телефона.", profileSaveFailed: "Не удалось сохранить профиль.",
+      mapPinAddress: "Адрес на карте",
+    },
+    English: {
+      savedAddressChoose: "Choose a saved address", houseNumber: "House or apartment number",
+      locationRequired: "Choose a saved address or share your location.",
+      openMap: "Open in Google Maps", noSavedAddresses: "No saved addresses",
+      profileRequired: "Enter your name and phone number once.", profileSaveFailed: "Could not save your profile.",
+      mapPinAddress: "Map location",
+    },
+  };
+  const tr = (key, fallback) => UI_COPY[state.lang]?.[key] || (I18N[state.lang] || I18N["O'zbekcha"])[key] || fallback;
 
   const applyTranslations = () => {
     const t = I18N[state.lang] || I18N["O'zbekcha"];
@@ -932,6 +1086,10 @@
     if (loginHint) loginHint.textContent = t.loginHint;
     const loginName = document.getElementById("login-name");
     if (loginName) loginName.placeholder = t.name;
+    const houseNumber = document.getElementById("order-house-number");
+    if (houseNumber) houseNumber.placeholder = tr("houseNumber", "Uy yoki xonadon raqami");
+    const savedAddressOption = document.querySelector("#saved-address-select option:first-child");
+    if (savedAddressOption) savedAddressOption.textContent = tr("savedAddressChoose", "Saqlangan manzilni tanlang");
     const loginSubmit = document.querySelector("#login-form button[type='submit']");
     if (loginSubmit) loginSubmit.textContent = t.continue;
     const pop = document.querySelector("#screen-home .section-title");
@@ -1008,8 +1166,6 @@
       if (label) label.textContent = profileLabels[index];
     });
     set("theme-menu-label", `${t.theme}: ${state.theme === "dark" ? t.themeDark : t.themeLight}`);
-    const seasonLabel = document.getElementById("season-menu-label");
-    if (seasonLabel) seasonLabel.textContent = `${t.season}: ${t.seasons[state.seasonMode] || t.seasons.auto}`;
     const adminLabel = document.querySelector("#menu-admin-panel span");
     if (adminLabel) adminLabel.textContent = t.admin;
     const helpLabel = document.querySelector(".profile-menu a span");
@@ -1041,19 +1197,36 @@
     ev.preventDefault();
     const gender = document.getElementById("advisor-gender").value;
     const occasion = document.getElementById("advisor-occasion").value;
+    const occasionKeywords = {
+      wedding: ["to'y", "to‘yi", "wedding", "свадеб", "тўй"],
+      visiting: ["mehmon", "visiting", "tashrif", "гост", "меҳмон"],
+      work: ["ish", "work", "office", "офис", "работ", "ишхона"],
+      daily: ["kundalik", "daily", "everyday", "повседнев", "ежеднев", "кундалик"],
+      gift: ["sovg", "gift", "подар", "туҳфа"],
+      light: ["light", "yengil", "fresh", "свеж", "енгил"],
+    };
     const eligible = state.products.filter((p) => {
       const category = p.category || "all";
       return category === "all" || category === "unisex" || category === gender;
     }).filter((p) => {
-      const text = `${p.description || ""} ${occasion}`.toLowerCase();
-      const occasionWords = occasion === "wedding" ? ["to'y", "wedding", "bayram", "свад"] : [occasion];
-      return p.lightAttar === (occasion === "light") || occasionWords.some((word) => text.includes(word));
+      if (occasion === "light") return p.lightAttar;
+      const description = String(p.description || "").toLocaleLowerCase();
+      return (occasionKeywords[occasion] || []).some((word) => description.includes(word));
     });
-    const result = eligible.length ? eligible.slice(0, 5) : eligible;
+    const result = eligible.slice(0, 5);
     const box = document.getElementById("advisor-result");
     box.innerHTML = result.length
-      ? result.map((p) => `<div class="list-card"><div class="list-card-body"><h4 class="list-card-title">${escapeHTML(p.name)}</h4><p class="list-card-meta">${escapeHTML(p.description || "")}</p></div></div>`).join("")
+      ? result.map((p) => `<button type="button" class="list-card advisor-product" data-advisor-product="${escapeHTML(p.id)}"><div class="list-card-body"><h4 class="list-card-title">${escapeHTML(p.name)}</h4><p class="list-card-meta">${escapeHTML(p.description || "")}</p></div></button>`).join("")
       : `<p class="empty-state">Katalog tavsiflarida mos atir topilmadi.</p>`;
+    box.querySelectorAll("[data-advisor-product]").forEach((button) => {
+      button.addEventListener("click", () => {
+        const product = state.products.find((item) => item.id === button.dataset.advisorProduct);
+        if (product) {
+          closeModal("modal-advisor");
+          openProductDetail(product);
+        }
+      });
+    });
   });
 
   document.getElementById("menu-my-orders")?.addEventListener("click", () => {
@@ -1073,7 +1246,10 @@
 
   document.getElementById("menu-my-addresses")?.addEventListener("click", () => {
     document.getElementById("modal-info-title").textContent = tr("addressesTitle", "Manzillarim");
-    document.getElementById("modal-info-body").innerHTML = `<div class="list-card"><div class="list-card-body"><h4 class="list-card-title">${tr("lastAddress", "Oxirgi manzil")}</h4><p class="list-card-meta">${state.deliveryLocation}</p></div></div>`;
+    const addresses = state.savedAddresses;
+    document.getElementById("modal-info-body").innerHTML = addresses.length
+      ? addresses.map((address) => `<a class="list-card saved-address-card" href="${mapsDirectionUrl(address)}" target="_blank" rel="noopener noreferrer"><div class="list-card-body"><h4 class="list-card-title">${escapeHTML(readableAddress(address))}</h4><p class="list-card-meta">${tr("openMap", "Google Maps’da ochish")}</p></div></a>`).join("")
+      : `<p class="empty-state">${tr("noSavedAddresses", "Saqlangan manzillar yo‘q")}</p>`;
     openModal("modal-info");
   });
 
@@ -1094,16 +1270,21 @@
         name: document.getElementById("prof-edit-name").value.trim() || "Mehmon",
         phone: document.getElementById("prof-edit-phone").value.trim(),
       };
-      localStorage.setItem("ma_user", JSON.stringify(state.user));
       if (tg?.initData) {
         try {
-          await fetch("/api/profile", {
+          const response = await fetch("/api/profile", {
             method: "POST",
             headers: { "Content-Type": "application/json", "X-Telegram-Init-Data": tg.initData },
             body: JSON.stringify(state.user),
           });
-        } catch {}
+          const result = await response.json().catch(() => ({}));
+          if (!response.ok || !result.ok) throw new Error(result.error || tr("profileSaveFailed", "Profil saqlanmadi."));
+        } catch (error) {
+          showToast(error.message || tr("profileSaveFailed", "Profil saqlanmadi."));
+          return;
+        }
       }
+      localStorage.setItem("ma_user", JSON.stringify(state.user));
       renderProfile();
       closeModal("modal-info");
       showToast(tr("profileSaved", "Profil saqlandi"));
@@ -1144,7 +1325,8 @@
         type: "dekant",
         prices: p.prices && typeof p.prices === "object" ? p.prices : { 10: Number(p.price10ml || p.price || 120000), 20: Number(p.price10ml || p.price || 120000) * 2, 30: Number(p.price10ml || p.price || 120000) * 3, 50: Number(p.price10ml || p.price || 120000) * 4.5, 100: Number(p.price10ml || p.price || 120000) * 8 },
         image: p.image && (p.image.startsWith("/assets/") || p.image.startsWith("/api/")) ? p.image : "/assets/products/14.webp",
-        outOfStock: Boolean(p.out_of_stock || p.outOfStock),
+        is_available: p.is_available !== false,
+        outOfStock: p.is_available === false || Boolean(p.out_of_stock || p.outOfStock),
       }));
 
       state.products = mapped;
@@ -1162,36 +1344,54 @@
       if (!res.ok) return;
       const data = await res.json();
       state.isAdmin = Boolean(data.isAdmin || data.is_admin);
+      if (tg?.initData && data.profile?.name && data.profile?.phone) {
+        state.user = { name: data.profile.name, phone: data.profile.phone };
+        localStorage.setItem("ma_user", JSON.stringify(state.user));
+      }
       const adminBtn = document.getElementById("menu-admin-panel");
       const themeBtn = document.getElementById("menu-theme-toggle");
-      const seasonBtn = document.getElementById("menu-season-toggle");
       if (adminBtn) adminBtn.hidden = !state.isAdmin;
       if (themeBtn) themeBtn.hidden = !state.isAdmin;
-      if (seasonBtn) seasonBtn.hidden = !state.isAdmin;
       if (state.isAdmin) {
         if (data.theme === "light" || data.theme === "dark") applyTheme(data.theme);
-        if (typeof data.season === "string") {
-          state.seasonMode = data.season;
-          localStorage.setItem("ma_season", state.seasonMode);
-        }
       }
       renderHome();
       renderCatalog();
+      return data;
     } catch {
       state.isAdmin = false;
+      return null;
     }
   };
 
-  // Init & Auto-login
-  applyTheme(state.theme);
-  applyTranslations();
-  saveCart();
-  renderHome();
-  renderCatalog();
-  renderSeasonParticles();
-  loadBackendProducts();
-  checkAdminAccess();
-  setHeroImagePool(availableProducts);
+  const initialize = async () => {
+    applyTheme(state.theme);
+    applyTranslations();
+    saveCart();
+    renderHome();
+    renderCatalog();
+    renderSeasonParticles();
+    loadBackendProducts();
+    const config = await checkAdminAccess();
+    setHeroImagePool(availableProducts);
+    await loadSavedAddresses();
+
+    const tgUser = tg && tg.initDataUnsafe && tg.initDataUnsafe.user;
+    if (tgUser && !state.user.name) {
+      state.user.name = [tgUser.first_name, tgUser.last_name].filter(Boolean).join(" ");
+    }
+    if (tgUser && config?.profile?.phone) {
+      navigate("screen-home");
+    } else if (tgUser) {
+      const loginName = document.getElementById("login-name");
+      if (loginName && !loginName.value) loginName.value = state.user.name || "";
+      navigate("screen-login");
+    } else if (state.user.name && state.user.phone) {
+      navigate("screen-home");
+    } else {
+      navigate("screen-login");
+    }
+  };
 
   if ("IntersectionObserver" in window) {
     const observer = new IntersectionObserver((entries) => {
@@ -1204,14 +1404,5 @@
     });
   }
 
-  const tgUser = tg && tg.initDataUnsafe && tg.initDataUnsafe.user;
-  if (tgUser && state.user.phone) {
-    navigate("screen-home");
-  } else if (tgUser) {
-    navigate("screen-login");
-  } else if (state.user.name && state.user.phone) {
-    navigate("screen-home");
-  } else {
-    navigate("screen-login");
-  }
+  initialize();
 })();

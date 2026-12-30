@@ -52,7 +52,8 @@ def format_delivery_address(address: Any, house_number: Any) -> str:
         raise ValueError("Ko'cha, mahalla va mo'ljalni kiriting.")
     if not 1 <= len(house_number) <= 30:
         raise ValueError("Uy raqamini 1 dan 30 belgigacha kiriting.")
-    result = f"{address}, uy {house_number}" if address else f"Uy {house_number}"
+    suffix = f", uy {house_number}"
+    result = address if address.casefold().endswith(suffix.casefold()) else f"{address}{suffix}"
     if len(result) > 250:
         raise ValueError("Manzil 250 belgidan oshmasligi kerak.")
     return result

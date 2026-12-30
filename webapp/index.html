@@ -209,6 +209,14 @@
               <button type="button" class="chip active" id="btn-delivery-pickup">Olib ketish</button>
               <button type="button" class="chip" id="btn-delivery-location">Joylashuvni yuborish</button>
             </div>
+            <div class="input-group" id="saved-address-options" hidden>
+              <select id="saved-address-select" class="pill-input" aria-label="Saqlangan manzil">
+                <option value="">Saqlangan manzilni tanlang</option>
+              </select>
+            </div>
+            <div class="input-group" id="house-number-group" hidden>
+              <input type="text" id="order-house-number" class="pill-input" placeholder="Uy yoki xonadon raqami" autocomplete="address-line2" maxlength="30" required>
+            </div>
             <p class="checkout-address-status" id="checkout-address-status">Olib ketish tanlandi</p>
 
             <div class="input-group">
@@ -259,10 +267,6 @@
             </button>
             <button type="button" class="profile-menu-item" id="menu-theme-toggle" hidden>
               <span id="theme-menu-label">Mavzu: yorug' / tungi</span>
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg>
-            </button>
-            <button type="button" class="profile-menu-item" id="menu-season-toggle" hidden>
-              <span id="season-menu-label">Mavsum: Avto</span>
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg>
             </button>
             <button type="button" class="profile-menu-item" id="menu-admin-panel" hidden>

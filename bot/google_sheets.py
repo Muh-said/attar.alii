@@ -59,6 +59,9 @@ class GoogleSheetsConfigurationError(ValueError):
 def send_sale_to_sheet(items: list[dict[str, Any]], telegram_info: str = "") -> bool:
     if not items:
         return False
+    if not SHEET_WEBHOOK_URL:
+        logger.debug("Skipping optional sales webhook because it is not configured")
+        return False
     try:
         cleaned_items = []
         for item in items:

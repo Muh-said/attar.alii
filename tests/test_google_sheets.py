@@ -97,7 +97,9 @@ class GoogleSheetsSyncTests(unittest.TestCase):
         response = Mock()
         response.json.return_value = {"status": "ok"}
 
-        with patch("bot.google_sheets.requests.post", return_value=response) as post:
+        with patch("bot.google_sheets.SHEET_WEBHOOK_URL", "https://example.test/sales"), patch(
+            "bot.google_sheets.requests.post", return_value=response
+        ) as post:
             success = asyncio.run(record_order_sales(order, seller="Telegram bot"))
 
         self.assertTrue(success)
@@ -127,12 +129,33 @@ class GoogleSheetsSyncTests(unittest.TestCase):
         response = Mock()
         response.json.return_value = {"status": "ok"}
 
-        with patch("bot.google_sheets.requests.post", return_value=response) as post:
+        with patch("bot.google_sheets.SHEET_WEBHOOK_URL", "https://example.test/sales"), patch(
+            "bot.google_sheets.requests.post", return_value=response
+        ) as post:
             success = asyncio.run(record_order_sales(order, seller="Telegram bot"))
 
         self.assertTrue(success)
         self.assertEqual(post.call_args.kwargs["json"]["unit_prices"], "0")
         self.assertEqual(post.call_args.kwargs["json"]["total_price"], 0)
+
+    def test_unconfigured_sales_webhook_is_skipped(self):
+        order = build_order(
+            {
+                "items": [{"id": "gaba", "size_ml": 10, "quantity": 1}],
+                "name": "Ali",
+                "phone": "+998 90 123 45 67",
+                "fulfillment": "pickup",
+                "address": "",
+                "note": "",
+            }
+        )
+        with patch("bot.google_sheets.SHEET_WEBHOOK_URL", ""), patch(
+            "bot.google_sheets.requests.post"
+        ) as post:
+            success = asyncio.run(record_order_sales(order, seller="Telegram bot"))
+
+        self.assertFalse(success)
+        post.assert_not_called()
 
     def test_partial_failure_retries_without_duplicate_rows(self):
         session = FakeSheetsSession()
