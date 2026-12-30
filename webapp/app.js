@@ -30,10 +30,56 @@
     savedAddresses: [],
     naborSelection: [],
     isAdmin: false,
+    clickPaymentEnabled: false,
+    paymentMethod: "on_receipt",
+    pendingClickPayment: null,
     orders: JSON.parse(localStorage.getItem("ma_orders") || "[]"),
   };
 
   const escapeHTML = (value) => String(value ?? "").replace(/[&<>'"]/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;" }[char]));
+  const SEASON_LABELS = {
+    auto: { "O'zbekcha": "Avto", "Кириллча": "Авто", Русский: "Авто", English: "Auto" },
+    winter: { "O'zbekcha": "Qish", "Кириллча": "Қиш", Русский: "Зима", English: "Winter" },
+    spring: { "O'zbekcha": "Bahor", "Кириллча": "Баҳор", Русский: "Весна", English: "Spring" },
+    summer: { "O'zbekcha": "Yoz", "Кириллча": "Ёз", Русский: "Лето", English: "Summer" },
+    autumn: { "O'zbekcha": "Kuz", "Кириллча": "Куз", Русский: "Осень", English: "Autumn" },
+    ramadan: { "O'zbekcha": "Ramazon", "Кириллча": "Рамазон", Русский: "Рамадан", English: "Ramadan" },
+    new_year: { "O'zbekcha": "Yangi yil", "Кириллча": "Янги йил", Русский: "Новый год", English: "New Year" },
+    defenders_day: { "O'zbekcha": "Vatan himoyachilari kuni", "Кириллча": "Ватан ҳимоячилари куни", Русский: "День защитников Родины", English: "Defenders of the Motherland Day" },
+    womens_day: { "O'zbekcha": "Xotin-qizlar kuni", "Кириллча": "Хотин-қизлар куни", Русский: "Женский день", English: "Women's Day" },
+    navruz: { "O'zbekcha": "Navro'z", "Кириллча": "Наврўз", Русский: "Навруз", English: "Navruz" },
+    remembrance_day: { "O'zbekcha": "Xotira va qadrlash kuni", "Кириллча": "Хотира ва қадрлаш куни", Русский: "День памяти и почестей", English: "Day of Remembrance and Honor" },
+    independence_day: { "O'zbekcha": "Mustaqillik kuni", "Кириллча": "Мустақиллик куни", Русский: "День независимости", English: "Independence Day" },
+    teachers_day: { "O'zbekcha": "Ustoz va murabbiylar kuni", "Кириллча": "Устоз ва мураббийлар куни", Русский: "День учителей", English: "Teachers' Day" },
+    constitution_day: { "O'zbekcha": "Konstitutsiya kuni", "Кириллча": "Конституция куни", Русский: "День Конституции", English: "Constitution Day" },
+    ramadan_hayit: { "O'zbekcha": "Ramazon hayiti", "Кириллча": "Рамазон ҳайити", Русский: "Рамазан-хайит", English: "Eid al-Fitr" },
+    qurbon_hayit: { "O'zbekcha": "Qurbon hayiti", "Кириллча": "Қурбон ҳайити", Русский: "Курбан-хайит", English: "Eid al-Adha" },
+  };
+  const SEASON_KEYS = Object.keys(SEASON_LABELS);
+  const seasonLabel = (key) => SEASON_LABELS[key]?.[state.lang] || SEASON_LABELS[key]?.["O'zbekcha"] || key;
+  const PAYMENT_COPY = {
+    "O'zbekcha": {
+      method: "To'lov usuli", receipt: "Qabul qilganda", click: "Click orqali onlayn",
+      check: "Click to'lovini tekshirish", pending: "Click tasdiqlash so'rovi telefoningizga yuborildi. To'lovni amalga oshirgach holatini tekshiring.",
+      waiting: "To'lov hali tasdiqlanmadi. Click ilovasida yakunlab, yana tekshiring.", paid: "To'lov Click tomonidan tasdiqlandi.",
+    },
+    "Кириллча": {
+      method: "Тўлов усули", receipt: "Қабул қилганда", click: "Click орқали онлайн",
+      check: "Click тўловини текшириш", pending: "Click тасдиқлаш сўрови телефонга юборилди. Тўловдан сўнг ҳолатини текширинг.",
+      waiting: "Тўлов ҳали тасдиқланмади. Click иловасида якунлаб, яна текширинг.", paid: "Тўлов Click томонидан тасдиқланди.",
+    },
+    Русский: {
+      method: "Способ оплаты", receipt: "При получении", click: "Онлайн через Click",
+      check: "Проверить оплату Click", pending: "Запрос подтверждения Click отправлен на телефон. Проверьте статус после оплаты.",
+      waiting: "Оплата ещё не подтверждена. Завершите её в Click и проверьте снова.", paid: "Оплата подтверждена Click.",
+    },
+    English: {
+      method: "Payment method", receipt: "On receipt", click: "Pay online with Click",
+      check: "Check Click payment", pending: "A Click confirmation request was sent to your phone. Check the status after paying.",
+      waiting: "Payment is not confirmed yet. Finish it in Click, then check again.", paid: "Payment confirmed by Click.",
+    },
+  };
+  const paymentCopy = () => PAYMENT_COPY[state.lang] || PAYMENT_COPY["O'zbekcha"];
 
   const productDetailTemplate = (size) => `<button type="button" data-detail-size="${size}">${size} ml</button>`;
   const updateProductDetailAvailability = (isAvailable) => {
@@ -55,12 +101,29 @@
   const showToast = (msg) => {
     const el = document.getElementById("toast");
     if (!el) return;
-    el.textContent = msg;
+    const message = document.getElementById("toast-message");
+    if (message) message.textContent = msg;
+    else el.textContent = msg;
+    const cartAction = document.getElementById("toast-cart-action");
+    if (cartAction) cartAction.hidden = true;
     el.hidden = false;
     clearTimeout(showToast._t);
     showToast._t = setTimeout(() => {
       el.hidden = true;
     }, 2400);
+  };
+
+  const showCartToast = (msg) => {
+    showToast(msg);
+    const action = document.getElementById("toast-cart-action");
+    if (!action) return;
+    action.textContent = {
+      "O'zbekcha": "Savatni ochish",
+      "Кириллча": "Саватни очиш",
+      Русский: "Открыть корзину",
+      English: "Open cart",
+    }[state.lang] || "Savatni ochish";
+    action.hidden = false;
   };
 
   const applyTheme = (theme) => {
@@ -94,35 +157,57 @@
 
   const detectAutoSeason = () => {
     const now = new Date();
-    const hijriMonth = Number(new Intl.DateTimeFormat("en-u-ca-islamic-umalqura", {
+    const hijriParts = new Intl.DateTimeFormat("en-u-ca-islamic-umalqura", {
+      day: "numeric",
       month: "numeric",
       timeZone: "Asia/Tashkent",
-    }).formatToParts(now).find((part) => part.type === "month")?.value);
+    }).formatToParts(now);
+    const hijriMonth = Number(hijriParts.find((part) => part.type === "month")?.value);
+    const hijriDay = Number(hijriParts.find((part) => part.type === "day")?.value);
+    const localParts = new Intl.DateTimeFormat("en", {
+      day: "numeric",
+      month: "numeric",
+      timeZone: "Asia/Tashkent",
+    }).formatToParts(now);
+    const month = Number(localParts.find((part) => part.type === "month")?.value);
+    const day = Number(localParts.find((part) => part.type === "day")?.value);
+    const fixedHolidays = {
+      "1-1": "new_year",
+      "1-14": "defenders_day",
+      "3-8": "womens_day",
+      "3-21": "navruz",
+      "5-9": "remembrance_day",
+      "9-1": "independence_day",
+      "10-1": "teachers_day",
+      "12-8": "constitution_day",
+    };
+    if (fixedHolidays[`${month}-${day}`]) return fixedHolidays[`${month}-${day}`];
     if (hijriMonth === 9) return "ramadan";
-    const month = Number(new Intl.DateTimeFormat("en", {
-      month: "numeric",
-      timeZone: "Asia/Tashkent",
-    }).format(now));
+    if (hijriMonth === 10 && hijriDay <= 3) return "ramadan_hayit";
+    if (hijriMonth === 12 && hijriDay >= 10 && hijriDay <= 13) return "qurbon_hayit";
     if (month === 12 || month <= 2) return "winter";
     if (month >= 9 && month <= 11) return "autumn";
+    if (month >= 6 && month <= 8) return "summer";
     return "spring";
   };
 
   let seasonalFrame = 0;
   let favoritesSnowFrame = 0;
-  const favoritesSnowPlay = { snowballs: 0, snowmanBuilt: false, flakes: [] };
+  const favoritesSnowPlay = { snowballs: 0, snowmanBuilt: false, flakes: [], balls: [], draggingBall: -1 };
   const renderSeasonParticles = () => {
     const activeSeason = state.seasonMode === "auto" ? detectAutoSeason() : state.seasonMode;
+    document.documentElement.dataset.season = activeSeason;
+      syncFavoritesSnowVisibility();
     const canvas = document.getElementById("snow-canvas");
     const splashSub = document.getElementById("splash-season-text");
     if (splashSub) {
       splashSub.textContent = activeSeason === "winter"
         ? "Qishki kolleksiya · Extra Original Parfum"
-        : "Extra Original Parfum";
+        : `${seasonLabel(activeSeason)} · Extra Original Parfum`;
     }
     if (seasonalFrame) cancelAnimationFrame(seasonalFrame);
     if (!canvas) return;
-    const enabled = ["winter", "autumn", "ramadan"].includes(activeSeason);
+    const enabled = activeSeason !== "summer";
     canvas.hidden = !enabled;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
@@ -249,24 +334,12 @@
   };
 
   const updateFavoritesSnowControls = () => {
-    const labels = {
-      "O'zbekcha": { count: "qor to'pi", collect: "Qor to'pi yasash", build: "Qor odam yasash", reset: "Qayta boshlash" },
-      "Кириллча": { count: "қор тўпи", collect: "Қор тўпи ясаш", build: "Қор одам ясаш", reset: "Қайта бошлаш" },
-      Русский: { count: "снежных кома", collect: "Слепить снежок", build: "Слепить снеговика", reset: "Начать заново" },
-      English: { count: "snowballs", collect: "Make a snowball", build: "Build a snowman", reset: "Start over" },
-    }[state.lang] || { count: "snowballs", collect: "Make a snowball", build: "Build a snowman", reset: "Start over" };
     const status = document.getElementById("favorites-snow-status");
-    const collectButton = document.getElementById("favorites-snowball-button");
-    const buildButton = document.getElementById("favorites-snowman-button");
-    const resetButton = document.getElementById("favorites-snow-reset");
-    if (status) status.textContent = `${favoritesSnowPlay.snowballs} / 3 ${labels.count}`;
-    if (collectButton) collectButton.textContent = labels.collect;
-    if (buildButton) buildButton.textContent = labels.build;
-    if (resetButton) {
-      resetButton.title = labels.reset;
-      resetButton.setAttribute("aria-label", labels.reset);
-    }
-    if (buildButton) buildButton.disabled = favoritesSnowPlay.snowballs < 3;
+    const countLabels = {
+      "O'zbekcha": "qor to'pi", "Кириллча": "қор тўпи",
+      Русский: "снежных кома", English: "snowballs",
+    };
+    if (status) status.textContent = `${favoritesSnowPlay.snowballs} / 3 ${countLabels[state.lang] || "snowballs"}`;
   };
 
   const stopFavoritesSnowPlay = () => {
@@ -370,12 +443,22 @@
       if (favoritesSnowPlay.snowmanBuilt) {
         drawSnowman(width * 0.5, ground);
       } else {
-        for (let ball = 0; ball < favoritesSnowPlay.snowballs; ball += 1) {
+        ctx.strokeStyle = "rgba(255,255,255,0.45)";
+        ctx.setLineDash([4, 6]);
+        [[42, ground - 42], [30, ground - 105], [21, ground - 156]].forEach(([radius, y]) => {
+          ctx.beginPath();
+          ctx.arc(width * 0.5, y, radius, 0, Math.PI * 2);
+          ctx.stroke();
+        });
+        ctx.setLineDash([]);
+        favoritesSnowPlay.balls.forEach((ball) => {
           ctx.fillStyle = "rgba(255,255,255,0.98)";
           ctx.beginPath();
-          ctx.arc(width * 0.5 + (ball - 1) * 24, ground - 12, 12, 0, Math.PI * 2);
+          ctx.arc(ball.x, ball.y, 16, 0, Math.PI * 2);
           ctx.fill();
-        }
+          ctx.strokeStyle = "rgba(187,207,220,0.85)";
+          ctx.stroke();
+        });
       }
       if (!reduced && state.currentScreen === "screen-favorites") {
         favoritesSnowFrame = requestAnimationFrame(draw);
@@ -386,24 +469,68 @@
     draw();
   };
 
-  document.getElementById("favorites-snowball-button")?.addEventListener("click", () => {
-    favoritesSnowPlay.snowballs = Math.min(3, favoritesSnowPlay.snowballs + 1);
-    favoritesSnowPlay.snowmanBuilt = false;
-    updateFavoritesSnowControls();
+  const favoritesSnowCanvas = document.getElementById("favorites-snow-canvas");
+  const getSnowCanvasPoint = (event) => {
+    const rect = favoritesSnowCanvas.getBoundingClientRect();
+    return { x: event.clientX - rect.left, y: event.clientY - rect.top, width: rect.width };
+  };
+  favoritesSnowCanvas?.addEventListener("pointerdown", (event) => {
+    const point = getSnowCanvasPoint(event);
+    const hitIndex = favoritesSnowPlay.balls.findIndex(
+      (ball) => Math.hypot(ball.x - point.x, ball.y - point.y) <= 24
+    );
+    if (hitIndex >= 0) favoritesSnowPlay.draggingBall = hitIndex;
+    else if (favoritesSnowPlay.balls.length < 3) {
+      favoritesSnowPlay.balls.push({ x: point.x, y: point.y });
+      favoritesSnowPlay.snowballs = favoritesSnowPlay.balls.length;
+      favoritesSnowPlay.draggingBall = favoritesSnowPlay.balls.length - 1;
+    }
+    if (favoritesSnowPlay.draggingBall >= 0) {
+      favoritesSnowPlay.snowmanBuilt = false;
+      favoritesSnowCanvas.setPointerCapture(event.pointerId);
+      event.preventDefault();
+      favoritesSnowPlay.balls[favoritesSnowPlay.draggingBall] = { x: point.x, y: point.y };
+      updateFavoritesSnowControls();
+      startFavoritesSnowPlay();
+    }
+  });
+  favoritesSnowCanvas?.addEventListener("pointermove", (event) => {
+    if (favoritesSnowPlay.draggingBall < 0) return;
+    const point = getSnowCanvasPoint(event);
+    favoritesSnowPlay.balls[favoritesSnowPlay.draggingBall] = { x: point.x, y: point.y };
     startFavoritesSnowPlay();
   });
-  document.getElementById("favorites-snowman-button")?.addEventListener("click", () => {
-    if (favoritesSnowPlay.snowballs < 3) return;
-    favoritesSnowPlay.snowmanBuilt = true;
-    updateFavoritesSnowControls();
+  const finishSnowBallDrag = () => {
+    favoritesSnowPlay.draggingBall = -1;
+    const canvas = favoritesSnowCanvas?.getBoundingClientRect();
+    if (canvas && favoritesSnowPlay.balls.length === 3) {
+      const centerX = canvas.width / 2;
+      const ground = 212;
+      const targets = [ground - 42, ground - 105, ground - 156];
+      const occupiedTargets = favoritesSnowPlay.balls.map((ball) =>
+        Math.abs(ball.x - centerX) < 38
+          ? targets.findIndex((targetY) => Math.abs(ball.y - targetY) < 25)
+          : -1
+      );
+      favoritesSnowPlay.snowmanBuilt = occupiedTargets.every((target) => target >= 0)
+        && new Set(occupiedTargets).size === 3;
+    }
     startFavoritesSnowPlay();
-  });
-  document.getElementById("favorites-snow-reset")?.addEventListener("click", () => {
-    favoritesSnowPlay.snowballs = 0;
-    favoritesSnowPlay.snowmanBuilt = false;
-    updateFavoritesSnowControls();
-    startFavoritesSnowPlay();
-  });
+  };
+  favoritesSnowCanvas?.addEventListener("pointerup", finishSnowBallDrag);
+  favoritesSnowCanvas?.addEventListener("pointercancel", finishSnowBallDrag);
+
+  const favoritesSnowIsInSeason = () => {
+    const activeSeason = state.seasonMode === "auto" ? detectAutoSeason() : state.seasonMode;
+    return ["winter", "new_year", "defenders_day"].includes(activeSeason);
+  };
+  const syncFavoritesSnowVisibility = () => {
+    const section = document.querySelector(".favorites-snow-play");
+    if (!section) return;
+    section.hidden = !favoritesSnowIsInSeason();
+    if (section.hidden) stopFavoritesSnowPlay();
+    else if (state.currentScreen === "screen-favorites") startFavoritesSnowPlay();
+  };
 
   const navigate = (screenId) => {
     if (state.currentScreen !== screenId) state.previousScreen = state.currentScreen;
@@ -425,10 +552,11 @@
     });
 
     if (screenId !== "screen-favorites") stopFavoritesSnowPlay();
+    syncFavoritesSnowVisibility();
     if (screenId === "screen-favorites") {
       renderFavorites();
       updateFavoritesSnowControls();
-      startFavoritesSnowPlay();
+      if (favoritesSnowIsInSeason()) startFavoritesSnowPlay();
     }
     if (screenId === "screen-cart") renderCart();
     if (screenId === "screen-checkout") renderCheckout();
@@ -554,22 +682,45 @@
       winter: ["qish", "qishki", "winter", "зим", "қиш"],
       autumn: ["kuz", "kuzgi", "autumn", "осен", "куз"],
       spring: ["bahor", "bahorgi", "spring", "весен", "баҳор"],
+      summer: ["yoz", "yozgi", "summer", "лет", "ёз"],
       ramadan: ["ramazon", "ramadan", "ramazan", "рамадан", "рамазон"],
+      new_year: ["yangi yil", "new year", "новый год", "янги йил"],
+      defenders_day: ["vatan himoyachilari", "defenders", "защитников", "ҳимоячилари"],
+      womens_day: ["8-mart", "8 mart", "women's day", "женский день", "хотин-қизлар"],
+      navruz: ["navro'z", "navruz", "навруз", "наврўз"],
+      remembrance_day: ["xotira va qadrlash", "remembrance", "памяти и почестей", "хотира"],
+      independence_day: ["mustaqillik", "independence", "независимости", "мустақиллик"],
+      teachers_day: ["ustoz", "teachers", "учителей", "мураббийлар"],
+      constitution_day: ["konstitutsiya", "constitution", "конституции", "конституция"],
+      ramadan_hayit: ["ramazon hayiti", "eid al-fitr", "рамазан-хайит", "рамазон ҳайити"],
+      qurbon_hayit: ["qurbon hayiti", "eid al-adha", "курбан-хайит", "қурбон ҳайити"],
     }[activeSeason] || [];
+    const parentSeason = {
+      new_year: "winter", defenders_day: "winter", constitution_day: "autumn",
+      womens_day: "spring", navruz: "spring", remembrance_day: "spring",
+      independence_day: "autumn", teachers_day: "autumn",
+      ramadan_hayit: "spring", qurbon_hayit: "summer",
+    }[activeSeason];
     const matches = state.products.filter((product) => {
       const description = String(product.description || "").toLocaleLowerCase();
-      return product.is_available !== false && terms.some((term) => description.includes(term));
+      const tags = Array.isArray(product.season_tags) ? product.season_tags : [];
+      return product.is_available !== false && (
+        tags.includes(activeSeason) || (parentSeason && tags.includes(parentSeason))
+        || terms.some((term) => description.includes(term))
+      );
     }).slice(0, 4);
     section.hidden = matches.length === 0;
+    section.style.backgroundImage = matches.length
+      ? `linear-gradient(90deg, rgba(20, 18, 15, 0.74), rgba(20, 18, 15, 0.22)), url("${matches[0].image}")`
+      : "";
     grid.replaceChildren(...matches.map((product) => createProductCard(product)));
-    const labels = {
-      "O'zbekcha": { title: "Mavsumga mos atirlar", winter: "Qish", autumn: "Kuz", spring: "Bahor", ramadan: "Ramazon" },
-      "Кириллча": { title: "Мавсумга мос атирлар", winter: "Қиш", autumn: "Куз", spring: "Баҳор", ramadan: "Рамазон" },
-      Русский: { title: "Ароматы сезона", winter: "Зима", autumn: "Осень", spring: "Весна", ramadan: "Рамадан" },
-      English: { title: "Seasonal fragrances", winter: "Winter", autumn: "Autumn", spring: "Spring", ramadan: "Ramadan" },
-    }[state.lang] || { title: "Seasonal fragrances" };
-    document.getElementById("seasonal-promo-title").textContent = labels.title;
-    document.getElementById("seasonal-promo-season").textContent = labels[activeSeason] || "";
+    document.getElementById("seasonal-promo-title").textContent = {
+      "O'zbekcha": "Bayram va mavsum atirlari",
+      "Кириллча": "Байрам ва мавсум атирлари",
+      Русский: "Ароматы праздника и сезона",
+      English: "Holiday and seasonal fragrances",
+    }[state.lang] || "Bayram va mavsum atirlari";
+    document.getElementById("seasonal-promo-season").textContent = seasonLabel(activeSeason);
   };
 
   const calcDetailPrice = () => {
@@ -690,6 +841,13 @@
 
   const renderCheckout = () => {
     document.getElementById("checkout-total-price").textContent = formatPrice(getCartTotal());
+    const clickChoice = document.getElementById("click-payment-choice");
+    const clickRadio = document.querySelector('input[name="payment-method"][value="click"]');
+    const receiptRadio = document.querySelector('input[name="payment-method"][value="on_receipt"]');
+    if (clickChoice) clickChoice.hidden = !state.clickPaymentEnabled;
+    if (!state.clickPaymentEnabled) state.paymentMethod = "on_receipt";
+    if (clickRadio) clickRadio.checked = state.paymentMethod === "click";
+    if (receiptRadio) receiptRadio.checked = state.paymentMethod === "on_receipt";
     const delivery = state.deliveryMode === "location";
     const houseGroup = document.getElementById("house-number-group");
     const houseInput = document.getElementById("order-house-number");
@@ -831,7 +989,7 @@
     });
     saveCart();
     closeModal("modal-nabor");
-    showToast(tr("setAdded", "Nabor savatga qo'shildi!"));
+    showCartToast(tr("setAdded", "Nabor savatga qo'shildi!"));
   });
 
   // Groq AI Chat
@@ -882,6 +1040,20 @@
   });
 
   // Admin Modal
+  const renderAdminSeasonTagChoices = () => {
+    const container = document.getElementById("admin-product-season-tags");
+    if (!container) return;
+    const tags = SEASON_KEYS.filter((key) => key !== "auto");
+    container.replaceChildren(...tags.map((key) => {
+      const label = document.createElement("label");
+      const input = document.createElement("input");
+      input.type = "checkbox";
+      input.value = key;
+      label.append(input, document.createTextNode(seasonLabel(key)));
+      return label;
+    }));
+  };
+
   const openAdminModal = (product = null) => {
     document.getElementById("admin-form-title").textContent = product ? tr("adminEdit", "Mahsulotni tahrirlash") : tr("adminAdd", "Mahsulot qo'shish");
     document.getElementById("admin-edit-id").value = product ? product.id : "";
@@ -893,6 +1065,10 @@
     if (lightInput) lightInput.checked = Boolean(product?.lightAttar);
     document.getElementById("admin-prod-img").value = product ? product.image : "/assets/products/14.webp";
     document.getElementById("admin-prod-desc").value = product ? product.description : "";
+    renderAdminSeasonTagChoices();
+    document.querySelectorAll("#admin-product-season-tags input").forEach((input) => {
+      input.checked = Boolean(product?.season_tags?.includes(input.value));
+    });
 
     document.querySelectorAll(".adm-vol-chk").forEach((chk) => {
       const ml = Number(chk.value);
@@ -956,6 +1132,10 @@
     form.set("gender", category === "men" || category === "women" || category === "unisex" ? category : "");
     form.set("light_attar", String(lightAttar));
     form.set("prices", JSON.stringify(prices));
+    form.set("season_tags", JSON.stringify(
+      [...document.querySelectorAll("#admin-product-season-tags input:checked")]
+        .map((input) => input.value)
+    ));
     form.set("is_available", "true");
     const file = document.getElementById("admin-prod-file")?.files?.[0];
     if (file) form.set("image", file);
@@ -1092,12 +1272,56 @@
       state.cart.push({ id: p.id, name: p.name, ml: state.selectedMl, type: state.selectedType, unitPrice, qty: state.detailQuantity, image: p.image });
     }
     saveCart();
-    showToast(tr("cartAdded", "Savatga qo'shildi"));
+    showCartToast(tr("cartAdded", "Savatga qo'shildi"));
+  });
+
+  document.getElementById("toast-cart-action")?.addEventListener("click", () => {
+    document.getElementById("toast").hidden = true;
+    navigate("screen-cart");
   });
 
   document.getElementById("btn-go-checkout")?.addEventListener("click", () => {
     if (state.cart.length === 0) return showToast(tr("cartEmpty", "Savatcha bo'sh"));
     navigate("screen-checkout");
+  });
+
+  document.querySelectorAll('input[name="payment-method"]').forEach((radio) => {
+    radio.addEventListener("change", () => {
+      if (radio.checked) state.paymentMethod = radio.value;
+    });
+  });
+
+  document.getElementById("btn-check-click-payment")?.addEventListener("click", async (event) => {
+    const pending = state.pendingClickPayment;
+    if (!pending) return;
+    const button = event.currentTarget;
+    const status = document.getElementById("click-payment-status");
+    button.disabled = true;
+    try {
+      const response = await fetch(`/api/orders/${encodeURIComponent(pending.orderId)}/click-status`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Telegram-Init-Data": tg?.initData || "",
+        },
+        body: JSON.stringify({ invoice_id: pending.invoiceId }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || !result.ok) throw new Error("Click holatini olib bo'lmadi.");
+      if (result.paid) {
+        state.pendingClickPayment = null;
+        if (status) status.textContent = paymentCopy().paid;
+        button.hidden = true;
+        showToast("To'lov tasdiqlandi");
+        navigate("screen-home");
+      } else if (status) {
+        status.textContent = paymentCopy().waiting;
+      }
+    } catch (error) {
+      if (status) status.textContent = error.message || "Click holatini olib bo'lmadi.";
+    } finally {
+      button.disabled = false;
+    }
   });
 
   // Delivery Buttons (Olib ketish / Joylashuvni yuborish)
@@ -1215,7 +1439,10 @@
         body: JSON.stringify(payload),
       });
       const result = await response.json().catch(() => ({}));
-      if (!response.ok || !result.ok || !result.admin_notified) {
+      const clickPending = payload.payment_method === "click"
+        && result.payment?.status === "pending"
+        && Number.isInteger(result.payment.invoice_id);
+      if (!response.ok || !result.ok || (!result.admin_notified && !clickPending)) {
         throw new Error(result.error === "admin_notification_failed" ? tr("adminNotifyFailed", "Admin bildirishnomasi yuborilmadi. Qayta urinib ko'ring.") : tr("sendFailed", "Buyurtmani yuborib bo'lmadi."));
       }
 
@@ -1232,6 +1459,20 @@
       } else if (coordinates) {
         await loadSavedAddresses();
       }
+      if (clickPending) {
+        state.pendingClickPayment = { orderId: result.order_id, invoiceId: result.payment.invoice_id };
+        state.cart = [];
+        saveCart();
+        const status = document.getElementById("click-payment-status");
+        const checkButton = document.getElementById("btn-check-click-payment");
+        if (status) {
+          status.textContent = paymentCopy().pending;
+          status.hidden = false;
+        }
+        if (checkButton) checkButton.hidden = false;
+        showToast(paymentCopy().pending);
+        return;
+      }
       state.cart = [];
       saveCart();
       showToast(tr("orderAccepted", "Buyurtma #{id} qabul qilindi!").replace("{id}", result.order_id));
@@ -1239,7 +1480,7 @@
     } catch (error) {
       showToast(error.message || tr("serverError", "Server bilan bog'lanishda xatolik yuz berdi."));
     } finally {
-      if (submitButton) {
+      if (submitButton && !state.pendingClickPayment) {
         submitButton.disabled = false;
         applyTranslations();
       }
@@ -1423,6 +1664,10 @@
     set("btn-add-to-cart", t.addCart);
     set("btn-go-checkout", t.checkout);
     set("btn-submit-order", t.sendOrder);
+    set("payment-method-label", paymentCopy().method);
+    set("payment-receipt-label", paymentCopy().receipt);
+    set("payment-click-label", paymentCopy().click);
+    set("btn-check-click-payment", paymentCopy().check);
     set("btn-delivery-pickup", t.pickup);
     set("btn-delivery-location", t.sendLoc);
     const checkoutStatus = document.getElementById("checkout-address-status");
@@ -1473,14 +1718,8 @@
     set("theme-menu-label", `${t.theme}: ${state.theme === "dark" ? t.themeDark : t.themeLight}`);
     const adminLabel = document.querySelector("#menu-admin-panel span");
     if (adminLabel) adminLabel.textContent = t.admin;
-    const seasonLabels = {
-      "O'zbekcha": { auto: "Avto", winter: "Qish", autumn: "Kuz", spring: "Bahor", ramadan: "Ramazon" },
-      "Кириллча": { auto: "Авто", winter: "Қиш", autumn: "Куз", spring: "Баҳор", ramadan: "Рамазон" },
-      Русский: { auto: "Авто", winter: "Зима", autumn: "Осень", spring: "Весна", ramadan: "Рамадан" },
-      English: { auto: "Auto", winter: "Winter", autumn: "Autumn", spring: "Spring", ramadan: "Ramadan" },
-    }[state.lang];
-    const seasonLabel = document.getElementById("admin-season-label");
-    if (seasonLabel) seasonLabel.textContent = t.season;
+    const seasonSettingLabel = document.getElementById("admin-season-label");
+    if (seasonSettingLabel) seasonSettingLabel.textContent = t.season;
     const snowTitle = document.getElementById("favorites-snow-title");
     if (snowTitle) {
       snowTitle.textContent = {
@@ -1490,7 +1729,10 @@
     }
     updateFavoritesSnowControls();
     document.querySelectorAll("#admin-season-select option").forEach((option) => {
-      if (seasonLabels?.[option.value]) option.textContent = seasonLabels[option.value];
+      option.textContent = seasonLabel(option.value);
+    });
+    document.querySelectorAll("#admin-product-season-tags input").forEach((input) => {
+      input.parentElement.lastChild.textContent = seasonLabel(input.value);
     });
     const helpLabel = document.querySelector(".profile-menu a span");
     if (helpLabel) helpLabel.textContent = t.help;
@@ -1651,6 +1893,7 @@
         image: p.image && (p.image.startsWith("/assets/") || p.image.startsWith("/api/")) ? p.image : "/assets/products/14.webp",
         is_available: p.is_available !== false,
         outOfStock: p.is_available === false || Boolean(p.out_of_stock || p.outOfStock),
+        season_tags: Array.isArray(p.season_tags) ? p.season_tags : [],
       }));
 
       state.products = mapped;
@@ -1668,9 +1911,10 @@
       if (!res.ok) return;
       const data = await res.json();
       const previousSeason = state.seasonMode;
-      if (["auto", "winter", "autumn", "spring", "ramadan"].includes(data.season)) {
+      if (SEASON_KEYS.includes(data.season)) {
         state.seasonMode = data.season;
       }
+      state.clickPaymentEnabled = data.click_payment_enabled === true;
       state.isAdmin = Boolean(data.isAdmin || data.is_admin);
       if (tg?.initData && data.profile?.name && data.profile?.phone) {
         state.user = { name: data.profile.name, phone: data.profile.phone };
@@ -1688,6 +1932,7 @@
         if (data.theme === "light" || data.theme === "dark") applyTheme(data.theme);
       }
       if (previousSeason !== state.seasonMode) renderSeasonParticles();
+      if (state.currentScreen === "screen-checkout") renderCheckout();
       renderHome();
       renderCatalog();
       return data;

@@ -16,6 +16,12 @@ from bot.catalog import PRODUCTS
 from bot.orders import Order, format_price
 
 TENANT_ID = os.getenv("TENANT_ID", "default").strip() or "default"
+PRODUCT_SEASON_TAGS = frozenset({
+    "winter", "spring", "summer", "autumn", "ramadan",
+    "new_year", "defenders_day", "womens_day", "navruz",
+    "remembrance_day", "independence_day", "teachers_day",
+    "constitution_day", "ramadan_hayit", "qurbon_hayit",
+})
 
 
 def ensure_schema(connection: sqlite3.Connection) -> None:
@@ -81,6 +87,7 @@ def ensure_schema(connection: sqlite3.Connection) -> None:
             prices_json TEXT NOT NULL DEFAULT '{}',
             gender TEXT NOT NULL DEFAULT '',
             description TEXT NOT NULL DEFAULT '',
+            season_tags TEXT NOT NULL DEFAULT '[]',
             photo_file_id TEXT NOT NULL DEFAULT '',
             is_active INTEGER NOT NULL DEFAULT 1,
             is_available INTEGER NOT NULL DEFAULT 1,
@@ -176,6 +183,8 @@ def ensure_schema(connection: sqlite3.Connection) -> None:
         connection.execute("ALTER TABLE products ADD COLUMN gender TEXT NOT NULL DEFAULT ''")
     if "light_attar" not in product_columns:
         connection.execute("ALTER TABLE products ADD COLUMN light_attar INTEGER NOT NULL DEFAULT 0")
+    if "season_tags" not in product_columns:
+        connection.execute("ALTER TABLE products ADD COLUMN season_tags TEXT NOT NULL DEFAULT '[]'")
     catalog_rows = [
         (TENANT_ID, key, value["name"], value["price"], json.dumps(value["prices"]), value["gender"] or "", value["description"], value["image"])
         for key, value in PRODUCTS.items()
@@ -414,7 +423,7 @@ def get_app_setting(database_path: Path, key: str, default: str = "") -> str:
 
 
 def set_app_setting(database_path: Path, key: str, value: str) -> None:
-    with closing(sqlite3.connect(database_path)) as connection:
+    with closing(sqlite3.connect(database_path)) as connection, connection:
         ensure_schema(connection)
         connection.execute(
             """INSERT INTO app_settings (tenant_id, key, value) VALUES (?, ?, ?)
@@ -551,16 +560,32 @@ def get_products(
     database_path.parent.mkdir(parents=True, exist_ok=True)
     with closing(sqlite3.connect(database_path)) as connection, connection:
         ensure_schema(connection)
-        query = "SELECT product_id, name, price, prices_json, gender, description, photo_file_id, is_available, light_attar, created_by, created_at FROM products WHERE tenant_id = ?"
+        query = "SELECT product_id, name, price, prices_json, gender, description, photo_file_id, is_available, light_attar, created_by, created_at, season_tags FROM products WHERE tenant_id = ?"
         if active_only:
             query += " AND is_active = 1"
         if available_only:
             query += " AND is_available = 1"
         rows = connection.execute(query + " ORDER BY created_at, product_id", (TENANT_ID,))
-        products = {
-            str(row[0]): {"name": str(row[1]), "price": int(row[2]), "prices": _decode_prices(str(row[3]), int(row[2])), "gender": str(row[4]) or None, "description": str(row[5]), "photo_file_id": str(row[6]), "is_available": bool(row[7]), "light_attar": bool(row[8]), "created_by": int(row[9]) if row[9] is not None else None, "created_at": str(row[10])}
-            for row in rows
-        }
+        products = {}
+        for row in rows:
+            try:
+                season_tags = json.loads(str(row[11]))
+            except (TypeError, json.JSONDecodeError):
+                season_tags = []
+            if not isinstance(season_tags, list) or any(
+                not isinstance(tag, str) or tag not in PRODUCT_SEASON_TAGS
+                for tag in season_tags
+            ):
+                season_tags = []
+            products[str(row[0])] = {
+                "name": str(row[1]), "price": int(row[2]),
+                "prices": _decode_prices(str(row[3]), int(row[2])),
+                "gender": str(row[4]) or None, "description": str(row[5]),
+                "photo_file_id": str(row[6]), "is_available": bool(row[7]),
+                "light_attar": bool(row[8]),
+                "created_by": int(row[9]) if row[9] is not None else None,
+                "created_at": str(row[10]), "season_tags": season_tags,
+            }
         with _PRODUCT_CACHE_LOCK:
             _PRODUCT_CACHE[cache_key] = {product_id: dict(product) for product_id, product in products.items()}
         return {product_id: dict(product) for product_id, product in products.items()}
@@ -696,7 +721,7 @@ def create_product(
     database_path: Path, name: str, price: int, description: str,
     photo_file_id: str, created_by: int,
     prices: dict[str, int] | None = None, gender: str | None = None,
-    light_attar: bool = False,
+    light_attar: bool = False, season_tags: list[str] | None = None,
 ) -> str:
     product_id = uuid.uuid4().hex[:12]
     product_prices = prices or {"10": price}
@@ -704,9 +729,9 @@ def create_product(
     with closing(sqlite3.connect(database_path)) as connection, connection:
         ensure_schema(connection)
         connection.execute(
-            """INSERT INTO products (tenant_id, product_id, name, price, prices_json, gender, description, photo_file_id, created_by, light_attar)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-            (TENANT_ID, product_id, name, base_price, json.dumps(product_prices), gender or "", description, photo_file_id, created_by, int(light_attar)),
+                """INSERT INTO products (tenant_id, product_id, name, price, prices_json, gender, description, photo_file_id, created_by, light_attar, season_tags)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (TENANT_ID, product_id, name, base_price, json.dumps(product_prices), gender or "", description, photo_file_id, created_by, int(light_attar), json.dumps(season_tags or [])),
         )
     invalidate_product_cache(database_path)
     return product_id
@@ -762,8 +787,9 @@ def upsert_channel_product(
     return product_id
 
 
-def update_product(database_path: Path, product_id: str, field: str, value: str | int) -> bool:
-    if field not in {"name", "price", "prices", "gender", "description", "photo_file_id", "light_attar"}:
+def update_product(database_path: Path, product_id: str, field: str, value: object) -> bool:
+    allowed_fields = {"name", "price", "prices", "gender", "description", "photo_file_id", "light_attar", "season_tags"}
+    if field not in allowed_fields:
         return False
     if field == "prices":
         if not isinstance(value, dict) or not value or any(
@@ -779,6 +805,19 @@ def update_product(database_path: Path, product_id: str, field: str, value: str 
             cursor = connection.execute(
                 "UPDATE products SET prices_json = ?, price = ?, updated_at = CURRENT_TIMESTAMP WHERE tenant_id = ? AND product_id = ? AND is_active = 1",
                 (encoded_prices, base_price, TENANT_ID, product_id),
+            )
+            updated = cursor.rowcount == 1
+    elif field == "season_tags":
+        if not isinstance(value, list) or any(
+            not isinstance(tag, str) or tag not in PRODUCT_SEASON_TAGS
+            for tag in value
+        ):
+            return False
+        with closing(sqlite3.connect(database_path)) as connection, connection:
+            ensure_schema(connection)
+            cursor = connection.execute(
+                "UPDATE products SET season_tags = ?, updated_at = CURRENT_TIMESTAMP WHERE tenant_id = ? AND product_id = ? AND is_active = 1",
+                (json.dumps(list(dict.fromkeys(value))), TENANT_ID, product_id),
             )
             updated = cursor.rowcount == 1
     else:

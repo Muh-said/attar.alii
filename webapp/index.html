@@ -184,12 +184,7 @@
               <h2 class="brand-serif" id="favorites-snow-title">Qor maydoni</h2>
               <span id="favorites-snow-status" aria-live="polite">0 / 3 qor to'pi</span>
             </div>
-            <canvas id="favorites-snow-canvas" aria-label="Qor parchalari va qor odam maydoni"></canvas>
-            <div class="favorites-snow-controls">
-              <button type="button" class="btn-outline-pill" id="favorites-snowball-button">Qor to'pi yasash</button>
-              <button type="button" class="btn-gold-pill" id="favorites-snowman-button">Qor odam yasash</button>
-              <button type="button" class="back-btn" id="favorites-snow-reset" aria-label="Qor maydonini tozalash" title="Qayta boshlash">↻</button>
-            </div>
+            <canvas id="favorites-snow-canvas" aria-label="Qor to'plarini sudrab qor odam yasash"></canvas>
           </section>
           <div class="vertical-list" id="favorites-list"></div>
         </div>
@@ -252,6 +247,14 @@
               <strong>Jami: <span id="checkout-total-price">0 so'm</span></strong>
             </div>
 
+            <fieldset class="payment-methods" id="payment-methods">
+              <legend id="payment-method-label">To'lov usuli</legend>
+              <label><input type="radio" name="payment-method" value="on_receipt" checked><span id="payment-receipt-label">Qabul qilganda</span></label>
+              <label id="click-payment-choice" hidden><input type="radio" name="payment-method" value="click"><span id="payment-click-label">Click orqali onlayn</span></label>
+            </fieldset>
+            <p class="click-payment-status" id="click-payment-status" hidden></p>
+            <button type="button" class="btn-outline-pill full-width" id="btn-check-click-payment" hidden>Click to'lovini tekshirish</button>
+
             <button type="submit" class="btn-gold-pill full-width" id="btn-submit-order">Telegram orqali buyurtma</button>
           </form>
         </div>
@@ -299,9 +302,20 @@
               <select id="admin-season-select" class="pill-input">
                 <option value="auto">Avto</option>
                 <option value="winter">Qish</option>
-                <option value="autumn">Kuz</option>
                 <option value="spring">Bahor</option>
+                <option value="summer">Yoz</option>
+                <option value="autumn">Kuz</option>
                 <option value="ramadan">Ramazon</option>
+                <option value="new_year">Yangi yil</option>
+                <option value="defenders_day">Vatan himoyachilari kuni</option>
+                <option value="womens_day">Xotin-qizlar kuni</option>
+                <option value="navruz">Navro'z</option>
+                <option value="remembrance_day">Xotira va qadrlash kuni</option>
+                <option value="independence_day">Mustaqillik kuni</option>
+                <option value="teachers_day">Ustoz va murabbiylar kuni</option>
+                <option value="constitution_day">Konstitutsiya kuni</option>
+                <option value="ramadan_hayit">Ramazon hayiti</option>
+                <option value="qurbon_hayit">Qurbon hayiti</option>
               </select>
             </label>
             <button type="button" class="profile-menu-item" id="menu-admin-panel" hidden>
@@ -433,6 +447,10 @@
             </div>
             <input type="hidden" id="admin-prod-img" value="/assets/products/14.webp">
             <textarea id="admin-prod-desc" class="pill-input" rows="2" placeholder="Izoh (hid notalari)"></textarea>
+                        <fieldset class="admin-season-tags">
+                          <legend>Fasl va bayram teglari</legend>
+                          <div id="admin-product-season-tags"></div>
+                        </fieldset>
             <div class="admin-volumes">
               <p class="selector-label">Mavjud hajmlar va narxlar (so'm):</p>
               <div class="admin-vol-row"><label><input type="checkbox" class="adm-vol-chk" value="10" checked> 10 ml</label><input type="number" class="pill-input adm-vol-price" data-ml="10" placeholder="Narxi" value="120000"></div>
@@ -447,7 +465,10 @@
       </div>
 
       <!-- TOAST NOTIFICATION -->
-      <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+      <div class="toast" id="toast" role="status" aria-live="polite" hidden>
+        <span id="toast-message"></span>
+        <button type="button" id="toast-cart-action" hidden>Savatni ochish</button>
+      </div>
     </div>
   </body>
 </html>

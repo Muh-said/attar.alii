@@ -85,6 +85,7 @@ from bot.order_store import (
     add_saved_address,
     claim_delivery_order,
     create_product,
+    PRODUCT_SEASON_TAGS,
     deactivate_product,
     get_customer_by_telegram,
     get_customer_order,
@@ -737,7 +738,7 @@ async def api_admin_settings(request: web.Request) -> web.Response:
                 raise InvalidOrder("Invalid theme.")
             set_app_setting(DATABASE_PATH, "theme", theme)
         if season is not None:
-            if not isinstance(season, str) or season not in {"auto", "winter", "autumn", "spring", "ramadan"}:
+            if not isinstance(season, str) or season not in {"auto", *PRODUCT_SEASON_TAGS}:
                 raise InvalidOrder("Invalid season.")
             set_app_setting(DATABASE_PATH, "season", season)
         if theme is None and season is None:
@@ -826,6 +827,19 @@ async def _admin_product_form(
     if gender not in {"", "men", "women", "unisex"}:
         raise InvalidOrder("Choose a valid product category.")
     try:
+        parsed_season_tags = json.loads(str(form.get("season_tags", "[]")))
+    except json.JSONDecodeError as exc:
+        raise InvalidOrder("Choose valid product seasons.") from exc
+    if not isinstance(parsed_season_tags, list):
+        raise InvalidOrder("Choose valid product seasons.")
+    raw_season_tags = cast(list[Any], parsed_season_tags)
+    if len(raw_season_tags) > len(PRODUCT_SEASON_TAGS) or any(
+        not isinstance(tag, str) or tag not in PRODUCT_SEASON_TAGS
+        for tag in raw_season_tags
+    ):
+        raise InvalidOrder("Choose valid product seasons.")
+    season_tags = list(dict.fromkeys(cast(list[str], raw_season_tags)))
+    try:
         raw_prices = json.loads(str(form.get("prices", "")))
     except json.JSONDecodeError as exc:
         raise InvalidOrder("Enter valid prices for the selected sizes.") from exc
@@ -875,6 +889,7 @@ async def _admin_product_form(
     return {
         "name": name,
         "description": description,
+        "season_tags": season_tags,
         "gender": gender or None,
         "light_attar": str(form.get("light_attar", "false")).lower() == "true",
         "prices": prices,
@@ -913,6 +928,7 @@ async def api_admin_create_product(request: web.Request) -> web.Response:
             prices=prices,
             gender=cast(str | None, fields["gender"]),
             light_attar=cast(bool, fields["light_attar"]),
+            season_tags=cast(list[str], fields["season_tags"]),
         )
         if not cast(bool, fields["is_available"]):
             set_product_availability(DATABASE_PATH, product_id, False)
@@ -934,12 +950,13 @@ async def api_admin_update_product(request: web.Request) -> web.Response:
             request, image_required=False
         )
         prices = cast(dict[str, int], fields["prices"])
-        updates: tuple[tuple[str, str | int | dict[str, int]], ...] = (
+        updates: tuple[tuple[str, object], ...] = (
             ("name", str(fields["name"])),
             ("description", str(fields["description"])),
             ("gender", str(fields["gender"] or "")),
             ("light_attar", int(cast(bool, fields["light_attar"]))),
             ("prices", prices),
+            ("season_tags", cast(list[str], fields["season_tags"])),
         )
         for field, value in updates:
             if not update_product(DATABASE_PATH, product_id, field, value):
@@ -1374,6 +1391,7 @@ def serialize_products(products: dict[str, dict[str, object]]) -> list[dict[str,
             "image_fallback": fallback_image,
             "is_available": bool(product.get("is_available", True)),
             "light_attar": bool(product.get("light_attar", False)),
+            "season_tags": product.get("season_tags", []),
         })
     return response_products
 

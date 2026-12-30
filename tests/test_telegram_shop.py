@@ -25,6 +25,7 @@ from bot.geocoding import reverse_geocode
 from bot.keyboards import main_menu_keyboard
 from bot.main import InvalidInitData, api_admin_analytics, api_admin_create_product, api_admin_delete_product, api_admin_send_view_report, api_admin_update_product, api_admin_users, api_config, api_create_order, api_customer_addresses, api_new_products, api_profile, api_product_image, api_products, api_record_product_views, import_channel_product_message, import_forwarded_channel_product, normalize_phone, save_and_notify_guest_order, save_and_notify_order, show_menu, validate_telegram_init_data, version_webapp_url
 from bot.main import _CHAT_REQUESTS, api_chat
+from bot.main import api_admin_settings
 from bot.main import api_admin_assign_order, api_admin_orders, api_customer_language, api_customer_order, api_customer_orders, api_courier_claim, api_courier_location, api_courier_orders, api_courier_status
 from bot.main import RegistrationState
 from bot.notifications import notify_admin
@@ -682,6 +683,7 @@ class WebAdminProductApiTests(unittest.IsolatedAsyncioTestCase):
                     "description": "Fresh scent",
                     "gender": "unisex",
                     "prices": json.dumps({"10": 100000, "20": 200000}),
+                    "season_tags": json.dumps(["womens_day"]),
                     "is_available": "true",
                     "image": image,
                 }),
@@ -699,6 +701,7 @@ class WebAdminProductApiTests(unittest.IsolatedAsyncioTestCase):
                         "description": "Updated details",
                         "gender": "women",
                         "prices": json.dumps({"10": 150000}),
+                        "season_tags": json.dumps(["winter", "navruz"]),
                         "is_available": "false",
                         "image": "",
                     }),
@@ -741,6 +744,7 @@ class WebAdminProductApiTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(updated.status, 200)
         self.assertEqual(product["name"], "Updated perfume")
         self.assertEqual(product["prices"], {"10": 150000})
+        self.assertEqual(product["season_tags"], ["winter", "navruz"])
         self.assertFalse(product["is_available"])
         self.assertTrue(product["image"].startswith("/assets/products/admin-"))
         self.assertEqual(removed_image_update.status, 200)
@@ -754,6 +758,24 @@ class WebAdminProductApiTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(response.status, 403)
         request.post.assert_not_awaited()
+
+    async def test_admin_can_select_a_holiday_campaign(self):
+        with TemporaryDirectory() as temp_dir:
+            request = SimpleNamespace(
+                headers={"X-Telegram-Init-Data": "signed-admin"},
+                json=AsyncMock(return_value={"season": "womens_day"}),
+            )
+            with patch("bot.main.DATABASE_PATH", Path(temp_dir) / "settings.sqlite3"), \
+                 patch("bot.main.authenticated_admin_id", return_value=9001):
+                response = await api_admin_settings(request)
+            self.assertEqual(response.status, 200)
+            self.assertEqual(json.loads(response.text)["season"], "womens_day")
+
+            request.json = AsyncMock(return_value={"season": "not-a-holiday"})
+            with patch("bot.main.DATABASE_PATH", Path(temp_dir) / "settings.sqlite3"), \
+                 patch("bot.main.authenticated_admin_id", return_value=9001):
+                rejected = await api_admin_settings(request)
+            self.assertEqual(rejected.status, 400)
 
 
 class ProductViewAdminApiTests(unittest.IsolatedAsyncioTestCase):
