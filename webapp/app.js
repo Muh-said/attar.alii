@@ -1,6 +1,7 @@
 (() => {
   const HERO_IMAGE_ROTATION_MS = 12000;
   const HERO_IMAGE_REFRESH_MS = 30000;
+  const CLICK_CARD_NUMBER = "5614681811148356";
   const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
   if (tg) {
     tg.ready();
@@ -123,6 +124,24 @@
       English: "Go to cart",
     }[state.lang] || "Savatga o'tish";
     action.hidden = false;
+  };
+
+  const copyText = async (value) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      return true;
+    } catch {
+      const input = document.createElement("textarea");
+      input.value = value;
+      input.setAttribute("readonly", "");
+      input.style.position = "fixed";
+      input.style.opacity = "0";
+      document.body.appendChild(input);
+      input.select();
+      const copied = document.execCommand("copy");
+      input.remove();
+      return copied;
+    }
   };
 
   const applyTheme = (theme) => {
@@ -1360,22 +1379,13 @@
   document.getElementById("btn-copy-click-invoice")?.addEventListener("click", async () => {
     const invoiceId = state.pendingClickPayment?.invoiceId;
     if (!invoiceId) return;
-    let copied = false;
-    try {
-      await navigator.clipboard.writeText(String(invoiceId));
-      copied = true;
-    } catch {
-      const input = document.createElement("textarea");
-      input.value = String(invoiceId);
-      input.setAttribute("readonly", "");
-      input.style.position = "fixed";
-      input.style.opacity = "0";
-      document.body.appendChild(input);
-      input.select();
-      copied = document.execCommand("copy");
-      input.remove();
-    }
+    const copied = await copyText(String(invoiceId));
     showToast(copied ? tr("invoiceCopied", "Click raqami nusxalandi") : tr("invoiceCopyFailed", "Raqamni nusxalab bo'lmadi"));
+  });
+
+  document.getElementById("btn-copy-click-card")?.addEventListener("click", async () => {
+    const copied = await copyText(CLICK_CARD_NUMBER);
+    showToast(copied ? tr("cardCopied", "Click karta raqami nusxalandi") : tr("cardCopyFailed", "Karta raqamini nusxalab bo'lmadi"));
   });
 
   // Delivery Buttons (Olib ketish / Joylashuvni yuborish)
@@ -1659,6 +1669,8 @@
       locationRequired: "Yetkazib berish uchun joylashuvni tanlang yoki yuboring.",
       invoiceLabel: "Click invoice raqami", copyInvoice: "Nusxalash",
       invoiceCopied: "Click raqami nusxalandi", invoiceCopyFailed: "Raqamni nusxalab bo'lmadi",
+      cardLabel: "Click karta raqami", copyCard: "Nusxalash",
+      cardCopied: "Click karta raqami nusxalandi", cardCopyFailed: "Karta raqamini nusxalab bo'lmadi",
       openMap: "Google Maps’da ochish", noSavedAddresses: "Saqlangan manzillar yo‘q",
       profileRequired: "Ism va telefon raqamingizni bir marta kiriting.", profileSaveFailed: "Profil saqlanmadi.",
       mapPinAddress: "Xaritadagi manzil",
@@ -1668,6 +1680,8 @@
       locationRequired: "Етказиб бериш учун жойлашувни танланг ёки юборинг.",
       invoiceLabel: "Click invoice рақами", copyInvoice: "Нусхалаш",
       invoiceCopied: "Click рақами нусхаланди", invoiceCopyFailed: "Рақамни нусхалаб бўлмади",
+      cardLabel: "Click карта рақами", copyCard: "Нусхалаш",
+      cardCopied: "Click карта рақами нусхаланди", cardCopyFailed: "Карта рақамини нусхалаб бўлмади",
       openMap: "Google Maps’да очиш", noSavedAddresses: "Сақланган манзиллар йўқ",
       profileRequired: "Исм ва телефон рақамингизни бир марта киритинг.", profileSaveFailed: "Профил сақланмади.",
       mapPinAddress: "Харитадаги манзил",
@@ -1677,6 +1691,8 @@
       locationRequired: "Выберите сохранённый адрес или отправьте геопозицию.",
       invoiceLabel: "Номер счёта Click", copyInvoice: "Копировать",
       invoiceCopied: "Номер Click скопирован", invoiceCopyFailed: "Не удалось скопировать номер",
+      cardLabel: "Номер карты Click", copyCard: "Копировать",
+      cardCopied: "Номер карты Click скопирован", cardCopyFailed: "Не удалось скопировать номер карты",
       openMap: "Открыть в Google Maps", noSavedAddresses: "Сохранённых адресов нет",
       profileRequired: "Один раз укажите имя и номер телефона.", profileSaveFailed: "Не удалось сохранить профиль.",
       mapPinAddress: "Адрес на карте",
@@ -1686,6 +1702,8 @@
       locationRequired: "Choose a saved address or share your location.",
       invoiceLabel: "Click invoice number", copyInvoice: "Copy",
       invoiceCopied: "Click number copied", invoiceCopyFailed: "Could not copy the number",
+      cardLabel: "Click card number", copyCard: "Copy",
+      cardCopied: "Click card number copied", cardCopyFailed: "Could not copy the card number",
       openMap: "Open in Google Maps", noSavedAddresses: "No saved addresses",
       profileRequired: "Enter your name and phone number once.", profileSaveFailed: "Could not save your profile.",
       mapPinAddress: "Map location",
@@ -1742,6 +1760,8 @@
     set("btn-check-click-payment", paymentCopy().check);
     set("click-invoice-label", tr("invoiceLabel", "Click invoice raqami"));
     set("btn-copy-click-invoice", tr("copyInvoice", "Nusxalash"));
+    set("click-card-label", tr("cardLabel", "Click karta raqami"));
+    set("btn-copy-click-card", tr("copyCard", "Nusxalash"));
     set("btn-delivery-pickup", t.pickup);
     set("btn-delivery-location", t.sendLoc);
     const checkoutStatus = document.getElementById("checkout-address-status");

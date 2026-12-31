@@ -38,6 +38,7 @@
 
 html,
 body {
+  height: 100%;
   margin: 0;
   padding: 0;
   background: var(--bg);
@@ -60,7 +61,8 @@ body {
   position: relative;
   width: 100%;
   max-width: 430px;
-  min-height: 100dvh;
+  height: 100dvh;
+  min-height: 0;
   background: var(--bg);
   overflow: hidden;
   display: flex;
@@ -111,7 +113,7 @@ body {
   display: none;
   flex-direction: column;
   flex: 1;
-  min-height: 100dvh;
+  min-height: 0;
   padding: 28px 20px 24px;
   position: relative;
   z-index: 10;
@@ -119,6 +121,12 @@ body {
 
 .screen.active {
   display: flex;
+  animation: screen-arrive 240ms ease-out both;
+}
+
+@keyframes screen-arrive {
+  from { opacity: 0; transform: translateY(7px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 .screen.has-nav {
@@ -127,10 +135,12 @@ body {
 
 .screen-scroll {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
   padding-bottom: 16px;
   scrollbar-width: none;
   overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
 }
 
 .screen-scroll::-webkit-scrollbar {
@@ -551,8 +561,11 @@ body {
 
 #btn-add-to-cart {
   min-height: 44px;
+  min-width: 0;
+  max-width: 100%;
   padding: 12px 14px;
-  white-space: nowrap;
+  white-space: normal;
+  text-align: center;
 }
 
 .seasonal-promo {
@@ -1429,6 +1442,9 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .screen.active {
+    animation: none;
+  }
   .seasonal-promo.season-change {
     animation: none;
   }
@@ -1442,4 +1458,10 @@ body {
   .nav-item svg {
     transition-duration: 0.01ms;
   }
+}
+
+button {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
 }
