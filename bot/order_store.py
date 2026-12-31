@@ -1208,6 +1208,47 @@ def mark_click_order_paid(database_path: Path, order_id: str, invoice_id: int) -
         return cursor.rowcount == 1
 
 
+def submit_click_order_for_review(database_path: Path, order_id: str, invoice_id: int) -> bool | None:
+    with closing(sqlite3.connect(database_path)) as connection, connection:
+        ensure_schema(connection)
+        row = connection.execute(
+            "SELECT payment_status FROM orders WHERE tenant_id = ? AND order_id = ? "
+            "AND payment_method = 'click' AND click_invoice_id = ?",
+            (TENANT_ID, order_id, invoice_id),
+        ).fetchone()
+        if row is None:
+            return None
+        if str(row[0]) in {"customer_confirmed", "paid"}:
+            return False
+        if str(row[0]) != "unpaid":
+            return None
+        cursor = connection.execute(
+            "UPDATE orders SET payment_status = 'customer_confirmed' "
+            "WHERE tenant_id = ? AND order_id = ? AND payment_method = 'click' "
+            "AND click_invoice_id = ? AND payment_status = 'unpaid'",
+            (TENANT_ID, order_id, invoice_id),
+        )
+        return cursor.rowcount == 1
+
+
+def review_click_order(
+    database_path: Path, order_id: str, *, approved: bool
+) -> dict[str, object] | None:
+    payment_status = "paid" if approved else "rejected"
+    order_status = "confirmed" if approved else "cancelled"
+    with closing(sqlite3.connect(database_path)) as connection, connection:
+        ensure_schema(connection)
+        cursor = connection.execute(
+            "UPDATE orders SET payment_status = ?, status = ? "
+            "WHERE tenant_id = ? AND order_id = ? AND payment_method = 'click' "
+            "AND payment_status = 'customer_confirmed' AND status = 'new'",
+            (payment_status, order_status, TENANT_ID, order_id),
+        )
+        if cursor.rowcount != 1:
+            return None
+    return get_delivery_order(database_path, order_id)
+
+
 def record_courier_location(
     database_path: Path, order_id: str, courier_id: int, lat: float, lng: float
 ) -> bool:

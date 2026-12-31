@@ -7,6 +7,12 @@
     tg.ready();
     tg.expand();
   }
+  const savedPendingClickPayment = JSON.parse(localStorage.getItem("ma_pending_click_payment") || "null");
+  const restoreSubmittedClickOrder = Boolean(savedPendingClickPayment?.submitted);
+  if (restoreSubmittedClickOrder) {
+    localStorage.removeItem("ma_pending_click_payment");
+    localStorage.setItem("ma_cart", "[]");
+  }
 
   const state = {
     products: [],
@@ -19,20 +25,20 @@
     catalogFilter: "all",
     searchQuery: "",
     favorites: JSON.parse(localStorage.getItem("ma_favorites") || "[]"),
-    cart: JSON.parse(localStorage.getItem("ma_cart") || "[]"),
+    cart: restoreSubmittedClickOrder ? [] : JSON.parse(localStorage.getItem("ma_cart") || "[]"),
     user: JSON.parse(localStorage.getItem("ma_user") || '{"name":"Mehmon","phone":""}'),
     theme: localStorage.getItem("ma_theme") || "light",
     seasonMode: "auto",
     lang: localStorage.getItem("ma_lang") || "O'zbekcha",
-    deliveryMode: "pickup",
-    deliveryLocation: "Olib ketish",
+    deliveryMode: "location",
+    deliveryLocation: "",
     deliveryCoordinates: null,
     savedAddresses: [],
     naborSelection: [],
     isAdmin: false,
     clickPaymentEnabled: false,
     paymentMethod: "click",
-    pendingClickPayment: JSON.parse(localStorage.getItem("ma_pending_click_payment") || "null"),
+    pendingClickPayment: restoreSubmittedClickOrder ? null : savedPendingClickPayment,
     orders: JSON.parse(localStorage.getItem("ma_orders") || "[]"),
   };
 
@@ -60,23 +66,27 @@
   const PAYMENT_COPY = {
     "O'zbekcha": {
       method: "To'lov usuli", receipt: "Qabul qilganda", click: "Click orqali onlayn",
-      check: "Click to'lovini tekshirish", pending: "Click tasdiqlash so'rovi telefoningizga yuborildi. To'lovni amalga oshirgach holatini tekshiring.",
+      check: "Click to'lovini tekshirish", pending: "Click ilovasida to'lovni yakunlang, qaytib shu tugmani bosing.",
       waiting: "To'lov hali tasdiqlanmadi. Click ilovasida yakunlab, yana tekshiring.", paid: "To'lov Click tomonidan tasdiqlandi.",
+      confirm: "To'lov tasdiqlandi", submitted: "Buyurtma yuborildi", underReview: "Buyurtma adminga yuborildi. To'lov tekshirilgach sizga xabar beramiz.",
     },
     "Кириллча": {
       method: "Тўлов усули", receipt: "Қабул қилганда", click: "Click орқали онлайн",
-      check: "Click тўловини текшириш", pending: "Click тасдиқлаш сўрови телефонга юборилди. Тўловдан сўнг ҳолатини текширинг.",
+      check: "Click тўловини текшириш", pending: "Click иловасида тўловни якунланг, қайтиб шу тугмани босинг.",
       waiting: "Тўлов ҳали тасдиқланмади. Click иловасида якунлаб, яна текширинг.", paid: "Тўлов Click томонидан тасдиқланди.",
+      confirm: "Тўлов тасдиқланди", submitted: "Буюртма юборилди", underReview: "Буюртма админга юборилди. Тўлов текширилгач хабар берамиз.",
     },
     Русский: {
       method: "Способ оплаты", receipt: "При получении", click: "Онлайн через Click",
-      check: "Проверить оплату Click", pending: "Запрос подтверждения Click отправлен на телефон. Проверьте статус после оплаты.",
+      check: "Проверить оплату Click", pending: "Завершите оплату в Click и вернитесь, чтобы нажать эту же кнопку.",
       waiting: "Оплата ещё не подтверждена. Завершите её в Click и проверьте снова.", paid: "Оплата подтверждена Click.",
+      confirm: "Оплата подтверждена", submitted: "Заказ отправлен", underReview: "Заказ отправлен администратору. Мы сообщим после проверки оплаты.",
     },
     English: {
       method: "Payment method", receipt: "On receipt", click: "Pay online with Click",
-      check: "Check Click payment", pending: "A Click confirmation request was sent to your phone. Check the status after paying.",
+      check: "Check Click payment", pending: "Complete payment in Click, then return and press this same button.",
       waiting: "Payment is not confirmed yet. Finish it in Click, then check again.", paid: "Payment confirmed by Click.",
+      confirm: "Payment confirmed", submitted: "Order submitted", underReview: "Order sent to the administrator. We will notify you after payment is reviewed.",
     },
   };
   const paymentCopy = () => PAYMENT_COPY[state.lang] || PAYMENT_COPY["O'zbekcha"];
@@ -557,6 +567,12 @@
   };
 
   const navigate = (screenId) => {
+    if (state.currentScreen === "screen-checkout" && screenId !== "screen-checkout" && state.pendingClickPayment?.submitted) {
+      state.cart = [];
+      state.pendingClickPayment = null;
+      localStorage.setItem("ma_cart", "[]");
+      localStorage.removeItem("ma_pending_click_payment");
+    }
     if (state.currentScreen !== screenId) state.previousScreen = state.currentScreen;
     state.currentScreen = screenId;
 
@@ -880,19 +896,21 @@
     const submitButton = document.getElementById("btn-submit-order");
     state.paymentMethod = "click";
     if (submitButton) {
-      submitButton.disabled = !state.clickPaymentEnabled || Boolean(state.pendingClickPayment);
-      submitButton.textContent = tr("sendOrder", "Click orqali to'lash");
+      submitButton.disabled = !state.clickPaymentEnabled || Boolean(state.pendingClickPayment?.submitted);
+      submitButton.textContent = state.pendingClickPayment
+        ? (state.pendingClickPayment.submitted ? paymentCopy().submitted : paymentCopy().confirm)
+        : tr("sendOrder", "Click orqali to'lash");
     }
     const paymentStatus = document.getElementById("click-payment-status");
-    const checkPaymentButton = document.getElementById("btn-check-click-payment");
     const invoiceBlock = document.getElementById("click-payment-invoice");
     const invoiceNumber = document.getElementById("click-invoice-number");
     if (invoiceNumber) invoiceNumber.textContent = state.pendingClickPayment ? String(state.pendingClickPayment.invoiceId) : "";
     if (invoiceBlock) invoiceBlock.hidden = !state.pendingClickPayment;
     if (state.pendingClickPayment && paymentStatus) {
-      paymentStatus.textContent = paymentCopy().pending;
+      paymentStatus.textContent = state.pendingClickPayment.submitted
+        ? paymentCopy().underReview
+        : paymentCopy().pending;
       paymentStatus.hidden = false;
-      if (checkPaymentButton) checkPaymentButton.hidden = false;
     } else if (!state.clickPaymentEnabled && paymentStatus) {
       paymentStatus.textContent = tr("clickUnavailable", "Click merchant to'lovi sozlanmagan. Buyurtma berib bo'lmaydi.");
       paymentStatus.hidden = false;
@@ -900,6 +918,10 @@
       paymentStatus.hidden = true;
     }
     const delivery = state.deliveryMode === "location";
+    const addressStatus = document.getElementById("checkout-address-status");
+    if (addressStatus && !state.deliveryCoordinates) {
+      addressStatus.textContent = tr("locationRequired", "Yetkazib berish uchun joylashuvni yuboring.");
+    }
     const houseGroup = document.getElementById("house-number-group");
     const houseInput = document.getElementById("order-house-number");
     const savedGroup = document.getElementById("saved-address-options");
@@ -1332,50 +1354,6 @@
     });
   });
 
-  document.getElementById("btn-check-click-payment")?.addEventListener("click", async (event) => {
-    const pending = state.pendingClickPayment;
-    if (!pending) return;
-    const button = event.currentTarget;
-    const status = document.getElementById("click-payment-status");
-    button.disabled = true;
-    try {
-      const response = await fetch(`/api/orders/${encodeURIComponent(pending.orderId)}/click-status`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-Telegram-Init-Data": tg?.initData || "",
-        },
-        body: JSON.stringify({ invoice_id: pending.invoiceId }),
-      });
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok || !result.ok) throw new Error("Click holatini olib bo'lmadi.");
-      if (result.paid) {
-        state.orders.unshift({
-          ...pending.payload,
-          total: pending.total,
-          order_id: pending.orderId,
-          createdAt: new Date().toLocaleString(),
-        });
-        localStorage.setItem("ma_orders", JSON.stringify(state.orders));
-        state.cart = [];
-        saveCart();
-        state.pendingClickPayment = null;
-        localStorage.removeItem("ma_pending_click_payment");
-        updateDetailUI();
-        if (status) status.textContent = paymentCopy().paid;
-        button.hidden = true;
-        showToast("To'lov tasdiqlandi");
-        navigate("screen-home");
-      } else if (status) {
-        status.textContent = paymentCopy().waiting;
-      }
-    } catch (error) {
-      if (status) status.textContent = error.message || "Click holatini olib bo'lmadi.";
-    } finally {
-      button.disabled = false;
-    }
-  });
-
   document.getElementById("btn-copy-click-invoice")?.addEventListener("click", async () => {
     const invoiceId = state.pendingClickPayment?.invoiceId;
     if (!invoiceId) return;
@@ -1388,21 +1366,10 @@
     showToast(copied ? tr("cardCopied", "Click karta raqami nusxalandi") : tr("cardCopyFailed", "Karta raqamini nusxalab bo'lmadi"));
   });
 
-  // Delivery Buttons (Olib ketish / Joylashuvni yuborish)
-  document.getElementById("btn-delivery-pickup")?.addEventListener("click", () => {
-    state.deliveryMode = "pickup";
-    state.deliveryLocation = "Olib ketish";
-    state.deliveryCoordinates = null;
-    document.getElementById("btn-delivery-pickup").classList.add("active");
-    document.getElementById("btn-delivery-location").classList.remove("active");
-    document.getElementById("checkout-address-status").textContent = tr("pickupSelected", "Olib ketish tanlandi");
-    renderCheckout();
-  });
-
+  // Delivery location selection
   function requestDeliveryLocation() {
     state.deliveryMode = "location";
     document.getElementById("btn-delivery-location").classList.add("active");
-    document.getElementById("btn-delivery-pickup").classList.remove("active");
     const statusEl = document.getElementById("checkout-address-status");
     statusEl.textContent = tr("locationFinding", "Joylashuv aniqlanmoqda...");
 
@@ -1452,6 +1419,34 @@
     e.preventDefault();
     const submitButton = document.getElementById("btn-submit-order");
     if (submitButton?.disabled) return;
+    if (state.pendingClickPayment) {
+      const pending = state.pendingClickPayment;
+      if (pending.submitted) return;
+      const status = document.getElementById("click-payment-status");
+      submitButton.disabled = true;
+      submitButton.textContent = tr("sending", "Yuborilmoqda...");
+      try {
+        const response = await fetch(`/api/orders/${encodeURIComponent(pending.orderId)}/click-confirmation`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Telegram-Init-Data": tg?.initData || "",
+          },
+          body: JSON.stringify({ invoice_id: pending.invoiceId }),
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok || !result.ok) throw new Error(result.error || tr("sendFailed", "Buyurtmani yuborib bo'lmadi."));
+        state.pendingClickPayment.submitted = true;
+        localStorage.setItem("ma_pending_click_payment", JSON.stringify(state.pendingClickPayment));
+        renderCheckout();
+        showToast(paymentCopy().submitted);
+      } catch (error) {
+        showToast(error.message || tr("serverError", "Server bilan bog'lanishda xatolik yuz berdi."));
+        submitButton.disabled = false;
+        submitButton.textContent = paymentCopy().confirm;
+      }
+      return;
+    }
     const items = state.cart
       .filter((item) => item.type !== "nabor")
       .map((item) => ({ id: item.id, size_ml: Number(item.ml), quantity: Number(item.qty) }));
@@ -1533,12 +1528,10 @@
         };
         localStorage.setItem("ma_pending_click_payment", JSON.stringify(state.pendingClickPayment));
         const status = document.getElementById("click-payment-status");
-        const checkButton = document.getElementById("btn-check-click-payment");
         if (status) {
           status.textContent = paymentCopy().pending;
           status.hidden = false;
         }
-        if (checkButton) checkButton.hidden = false;
         renderCheckout();
         showToast(paymentCopy().pending);
         return;
@@ -1756,16 +1749,15 @@
     if (priceLabel) priceLabel.textContent = t.price;
     set("btn-add-to-cart", t.addCart);
     set("btn-go-checkout", t.checkout);
-    set("btn-submit-order", t.sendOrder);
-    set("btn-check-click-payment", paymentCopy().check);
+    set("btn-submit-order", state.pendingClickPayment
+      ? (state.pendingClickPayment.submitted ? paymentCopy().submitted : paymentCopy().confirm)
+      : t.sendOrder);
     set("click-invoice-label", tr("invoiceLabel", "Click invoice raqami"));
     set("btn-copy-click-invoice", tr("copyInvoice", "Nusxalash"));
     set("click-card-label", tr("cardLabel", "Click karta raqami"));
     set("btn-copy-click-card", tr("copyCard", "Nusxalash"));
-    set("btn-delivery-pickup", t.pickup);
     set("btn-delivery-location", t.sendLoc);
     const checkoutStatus = document.getElementById("checkout-address-status");
-    if (checkoutStatus && state.deliveryMode === "pickup") checkoutStatus.textContent = t.pickupSelected;
     const note = document.getElementById("order-note");
     if (note) note.placeholder = t.note;
     const aiInput = document.getElementById("ai-input");

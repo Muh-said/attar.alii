@@ -26,6 +26,7 @@ from bot.keyboards import main_menu_keyboard
 from bot.main import InvalidInitData, api_admin_analytics, api_admin_create_product, api_admin_delete_product, api_admin_send_view_report, api_admin_update_product, api_admin_users, api_config, api_create_order, api_customer_addresses, api_new_products, api_profile, api_product_image, api_products, api_record_product_views, import_channel_product_message, import_forwarded_channel_product, normalize_phone, save_and_notify_guest_order, save_and_notify_order, show_menu, validate_telegram_init_data, version_webapp_url
 from bot.main import _CHAT_REQUESTS, api_chat
 from bot.main import api_admin_settings
+from bot.main import api_click_payment_confirmation
 from bot.main import api_admin_assign_order, api_admin_orders, api_customer_language, api_customer_order, api_customer_orders, api_courier_claim, api_courier_location, api_courier_orders, api_courier_status
 from bot.main import RegistrationState
 from bot.notifications import notify_admin
@@ -33,6 +34,7 @@ from bot.orders import build_order, format_delivery_address
 from bot.operations import notify_customer_order_status
 from bot.order_store import add_admin, add_saved_address, create_product, deactivate_product, get_customer_by_telegram, get_products, is_admin, link_customer_phone, list_customer_orders, list_removable_admins, remove_admin, save_order, set_customer_name, set_product_availability, upsert_channel_product
 from bot.order_store import add_courier, get_customer_order, get_delivery_order, set_customer_language
+from bot.order_store import set_click_invoice_id
 from bot.telegram_shop import (
     cart_keyboard,
     cart_message_text,
@@ -891,6 +893,34 @@ class ProfileAndAddressApiTests(unittest.IsolatedAsyncioTestCase):
 
 
 class WebOrderApiTests(unittest.IsolatedAsyncioTestCase):
+    async def test_click_confirmation_notifies_admin_once(self):
+        with TemporaryDirectory() as temp_dir:
+            database_path = Path(temp_dir) / "click-order.sqlite3"
+            order = build_order({
+                "items": [{"id": "gaba", "size_ml": 10, "quantity": 1}],
+                "name": "Ali", "phone": "+998901234567", "fulfillment": "pickup",
+                "address": "", "note": "", "payment_method": "click",
+            }, products=PRODUCTS)
+            order_id = save_order(order, 0, "", database_path)
+            self.assertTrue(set_click_invoice_id(database_path, order_id, 123456))
+            request = SimpleNamespace(
+                app={"bot": SimpleNamespace()},
+                headers={},
+                json=AsyncMock(return_value={"invoice_id": "123456"}),
+                match_info={"order_id": order_id},
+            )
+
+            with patch("bot.main.DATABASE_PATH", database_path), \
+                 patch("bot.main.ADMIN_CHAT_ID", "9001"), \
+                 patch("bot.main.notify_admin_reliably", new=AsyncMock(return_value=True)) as notifier:
+                response = await api_click_payment_confirmation(request)
+                repeated_response = await api_click_payment_confirmation(request)
+
+            self.assertEqual(response.status, 200)
+            self.assertEqual(repeated_response.status, 200)
+            self.assertEqual(notifier.await_count, 1)
+            self.assertEqual(get_delivery_order(database_path, order_id)["payment_status"], "customer_confirmed")
+
     async def test_guest_order_status_does_not_message_telegram_id_zero(self):
         bot = SimpleNamespace(send_message=AsyncMock())
 
@@ -1322,6 +1352,21 @@ class MiniAppFrontendTests(unittest.TestCase):
         self.assertIn("loadAdminUsers", app_js)
         self.assertIn("/api/admin/send-view-report", app_js)
 
+    def test_click_checkout_uses_one_confirmation_button_and_delivery_only(self):
+        from pathlib import Path
+
+        webapp = Path(__file__).resolve().parents[1] / "webapp"
+        app_js = (webapp / "app.js").read_text(encoding="utf-8")
+        index_html = (webapp / "index.html").read_text(encoding="utf-8")
+
+        self.assertIn("paymentCopy().confirm", app_js)
+        self.assertIn("/click-confirmation", app_js)
+        self.assertIn("restoreSubmittedClickOrder", app_js)
+        self.assertIn('state.currentScreen === "screen-checkout"', app_js)
+        self.assertNotIn('id="btn-check-click-payment"', index_html)
+        self.assertNotIn('id="btn-delivery-pickup"', index_html)
+        self.assertNotIn("Olib ketish tanlandi", index_html)
+
     def test_delivery_house_saved_addresses_and_auto_seasons_are_wired(self):
         from pathlib import Path
 
@@ -1409,6 +1454,20 @@ class AdminNotificationTests(unittest.IsolatedAsyncioTestCase):
         caption = bot.send_photo.await_args.kwargs["caption"]
         self.assertIn("tg://user?id=123", caption)
         self.assertIn("ID <code>123</code>", caption)
+
+    async def test_click_order_has_only_payment_review_buttons(self):
+        order = build_order({
+            "items": [{"id": "gaba", "size_ml": 10, "quantity": 1}],
+            "name": "Ali", "phone": "+998 90 123 45 67", "fulfillment": "pickup",
+            "address": "", "note": "", "payment_method": "click",
+        })
+        bot = AsyncMock()
+
+        await notify_admin(bot, "9001", "CLICK1", order, 123)
+
+        keyboard = bot.send_photo.await_args.kwargs["reply_markup"]
+        buttons = [button for row in keyboard.inline_keyboard for button in row]
+        self.assertEqual([button.callback_data for button in buttons], ["pay:ok:CLICK1", "pay:no:CLICK1"])
 
     async def test_admin_gets_bundled_product_photo_with_order(self):
         bot = AsyncMock()

@@ -41,7 +41,7 @@ from bot.customer_features import router as customer_features_router
 from bot.google_sheets import record_order_sales, retry_pending_order_reports, sync_order_reports
 from bot.notifications import notify_admin, parse_admin_chat_ids
 from bot.orders import InvalidOrder, Order, OrderLine, build_order, format_delivery_address, format_price
-from bot.click_payments import ClickPaymentError, click_merchant_config, create_invoice, get_invoice_status
+from bot.click_payments import ClickPaymentError, click_merchant_config, create_invoice
 
 _PRODUCT_IMAGE_CACHE: dict[str, bytes] = {}
 _PRODUCT_IMAGE_CACHE_MAX = 100
@@ -103,7 +103,6 @@ from bot.order_store import (
     list_couriers,
     list_customer_orders,
     set_click_invoice_id,
-    mark_click_order_paid,
     is_courier,
     is_loyalty_reward_order,
     link_customer_phone,
@@ -117,6 +116,9 @@ from bot.order_store import (
     set_customer_name,
     set_customer_profile,
     set_app_setting,
+    review_click_order,
+    submit_click_order_for_review,
+    TENANT_ID,
     transition_order_status,
     update_product,
     upsert_channel_product,
@@ -1622,18 +1624,20 @@ def _order_from_stored_click_order(stored_order: dict[str, Any]) -> Order:
     )
 
 
-async def api_click_payment_status(request: web.Request) -> web.Response:
+async def api_click_payment_confirmation(request: web.Request) -> web.Response:
     try:
         payload = await request.json()
         if not isinstance(payload, dict):
             raise InvalidOrder("Click invoice ma'lumoti yaroqsiz.")
         raw_invoice_id = payload.get("invoice_id")
-        if isinstance(raw_invoice_id, bool):
+        if isinstance(raw_invoice_id, bool) or not (
+            isinstance(raw_invoice_id, int)
+            or (isinstance(raw_invoice_id, str) and raw_invoice_id.isdigit())
+        ):
             raise InvalidOrder("Click invoice ma'lumoti yaroqsiz.")
-        try:
-            invoice_id = int(raw_invoice_id)
-        except (TypeError, ValueError) as exc:
-            raise InvalidOrder("Click invoice ma'lumoti yaroqsiz.") from exc
+        invoice_id = int(raw_invoice_id)
+        if invoice_id <= 0:
+            raise InvalidOrder("Click invoice ma'lumoti yaroqsiz.")
 
         order_id = request.match_info["order_id"]
         stored_order = get_delivery_order(DATABASE_PATH, order_id)
@@ -1643,50 +1647,79 @@ async def api_click_payment_status(request: web.Request) -> web.Response:
             or stored_order.get("click_invoice_id") != invoice_id
         ):
             return web.json_response({"ok": False, "error": "payment_not_found"}, status=404)
-
         init_data = request.headers.get("X-Telegram-Init-Data", "").strip()
         if init_data:
             user_id = _customer_request_user_id(request)
-            if isinstance(user_id, web.Response):
-                return user_id
-            if stored_order.get("user_id") != user_id:
+            if isinstance(user_id, web.Response) or stored_order.get("user_id") != user_id:
                 return web.json_response({"ok": False, "error": "payment_not_found"}, status=404)
 
-        click_status = await get_invoice_status(invoice_id)
-        newly_paid = click_status == 2 and mark_click_order_paid(
-            DATABASE_PATH, order_id, invoice_id
-        )
-        admin_notified = False
-        if newly_paid:
+        newly_submitted = submit_click_order_for_review(DATABASE_PATH, order_id, invoice_id)
+        if newly_submitted is None:
+            return web.json_response({"ok": False, "error": "payment_not_found"}, status=404)
+        if newly_submitted:
             order = _order_from_stored_click_order(stored_order)
-            telegram_id = int(stored_order.get("customer_telegram_id") or 0) or None
-            username = str(stored_order.get("username") or "")
-            schedule_post_order_tasks(
-                order,
-                telegram_id or 0,
-                order.customer_name,
-                payment_confirmed=True,
+            notified = await notify_admin_reliably(
+                request.app["bot"], ADMIN_CHAT_ID, order_id, order,
+                int(stored_order.get("customer_telegram_id") or 0) or None,
+                str(stored_order.get("username") or ""),
             )
-            admin_notified = await notify_admin_reliably(
-                request.app["bot"],
-                ADMIN_CHAT_ID,
-                order_id,
-                order,
-                telegram_id,
-                username,
-            )
-        return web.json_response({
-            "ok": True,
-            "paid": click_status == 2,
-            "payment_status": "paid" if click_status == 2 else "pending",
-            "admin_notified": admin_notified if newly_paid else None,
-        })
-    except InvalidOrder as exc:
+            if not notified:
+                with closing(sqlite3.connect(DATABASE_PATH)) as connection, connection:
+                    connection.execute(
+                        "UPDATE orders SET payment_status = 'unpaid' WHERE tenant_id = ? "
+                        "AND order_id = ? AND payment_status = 'customer_confirmed'",
+                        (TENANT_ID, order_id),
+                    )
+                return web.json_response({"ok": False, "error": "admin_notification_failed"}, status=503)
+        return web.json_response({"ok": True, "submitted": True})
+    except (InvalidOrder, json.JSONDecodeError, web.HTTPBadRequest) as exc:
         return web.json_response({"ok": False, "error": str(exc)}, status=400)
-    except ClickPaymentError:
-        return web.json_response({"ok": False, "error": "click_status_unavailable"}, status=502)
-    except (json.JSONDecodeError, web.HTTPBadRequest):
-        return web.json_response({"ok": False, "error": "invalid_json"}, status=400)
+
+
+@router.callback_query(F.data.startswith("pay:"))
+async def admin_review_click_order(callback: Any, bot: Bot, database_path: Path) -> None:
+    if not is_admin(database_path, callback.from_user.id):
+        await callback.answer("Bu amal faqat admin uchun.", show_alert=True)
+        return
+    _, decision, order_id = (callback.data or "").split(":", 2)
+    if decision not in {"ok", "no"}:
+        await callback.answer("Noma'lum to'lov holati.", show_alert=True)
+        return
+    approved = decision == "ok"
+    order = review_click_order(database_path, order_id, approved=approved)
+    if order is None:
+        await callback.answer("Buyurtma ko'rib chiqilgan yoki kutilayotgan Click buyurtmasi emas.", show_alert=True)
+        return
+    telegram_id = int(order.get("customer_telegram_id") or 0)
+    if approved:
+        click_order = _order_from_stored_click_order(order)
+        schedule_post_order_tasks(
+            click_order, telegram_id, click_order.customer_name, payment_confirmed=True
+        )
+        customer_messages = {
+            "uz": "To'lovingiz tasdiqlandi, mahsulotingiz yo'lga chiqdi.",
+            "ru": "Оплата подтверждена, ваш товар отправлен.",
+            "en": "Your payment is confirmed and your order is on its way.",
+            "zh": "付款已确认，您的商品已发出。",
+        }
+    else:
+        customer_messages = {
+            "uz": "To'lov tasdiqlanmadi, buyurtmangiz qabul qilinmadi.",
+            "ru": "Оплата не подтверждена, ваш заказ не принят.",
+            "en": "Your payment was not confirmed, so the order was not accepted.",
+            "zh": "付款未确认，订单未被接受。",
+        }
+    if telegram_id > 0:
+        try:
+            profile = get_customer_by_telegram(database_path, telegram_id)
+            language = str(profile.get("language", "uz")).split("-", 1)[0] if profile else "uz"
+            customer_message = customer_messages.get(language, customer_messages["uz"])
+            await bot.send_message(telegram_id, f"#{order_id}: {customer_message}")
+        except Exception:
+            logger.exception("Click buyurtma holati mijozga yuborilmadi (#%s)", order_id)
+    if callback.message:
+        await callback.message.edit_reply_markup(reply_markup=None)
+    await callback.answer("To'lov tasdiqlandi." if approved else "Buyurtma bekor qilindi.")
 
 
 async def serve_webapp(runner: web.AppRunner) -> None:
@@ -1757,7 +1790,7 @@ async def main() -> None:
     app.router.add_post("/api/admin/send-view-report", api_admin_send_view_report)
     app.router.add_get("/api/products/{product_id}/image", api_product_image)
     app.router.add_post("/api/orders", api_create_order)
-    app.router.add_post("/api/orders/{order_id}/click-status", api_click_payment_status)
+    app.router.add_post("/api/orders/{order_id}/click-confirmation", api_click_payment_confirmation)
     app.router.add_static("/assets/", ROOT / "webapp", show_index=False)
     app.router.add_get("/", index)
     runner = web.AppRunner(app)

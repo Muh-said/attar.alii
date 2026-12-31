@@ -33,6 +33,11 @@ def parse_admin_chat_ids(admin_chat_ids: str) -> list[int]:
 
 
 def _order_keyboard(order_id: str, order: Order) -> InlineKeyboardMarkup:
+    if order.payment_method == "click":
+        return InlineKeyboardMarkup(inline_keyboard=[[
+            InlineKeyboardButton(text="✅ To'lov tasdiqlandi", callback_data=f"pay:ok:{order_id}"),
+            InlineKeyboardButton(text="❌ To'lov qilinmadi", callback_data=f"pay:no:{order_id}"),
+        ]])
     rows = [[InlineKeyboardButton(text="Yetkazib berildi", callback_data=f"delivery:delivered:{order_id}")]]
     if order.fulfillment == "delivery":
         rows.append([InlineKeyboardButton(text="Manzilni so'rash", callback_data=f"delivery:location:{order_id}")])

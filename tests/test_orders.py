@@ -36,10 +36,13 @@ from bot.order_store import (
     list_saved_addresses,
     mark_telegram_payment_paid,
     mark_broadcast_blocked,
+    review_click_order,
     record_onboarding_attempt,
     record_product_views,
     register_customer_from_webapp,
     save_order,
+    set_click_invoice_id,
+    submit_click_order_for_review,
     set_product_availability,
     set_customer_language,
     set_customer_name,
@@ -221,6 +224,30 @@ class OrderStoreTests(unittest.TestCase):
         self.assertIsNone(get_customer_by_telegram(self.database_path, 101))
         self.assertEqual(len(list_customer_orders(self.database_path, int(profile["id"]))), 1)
         self.assertEqual(get_customer_order(self.database_path, int(profile["id"]), order_id)["total"], 500000)
+
+    def test_click_order_review_approves_or_rejects_once(self):
+        click_order = build_order({
+            "items": [{"id": "gaba", "quantity": 1}],
+            "name": "Ali", "phone": "+998901234567", "fulfillment": "pickup",
+            "address": "", "note": "", "payment_method": "click",
+        })
+        approved_id = save_order(click_order, 0, "", self.database_path)
+        self.assertTrue(set_click_invoice_id(self.database_path, approved_id, 123456))
+        self.assertTrue(submit_click_order_for_review(self.database_path, approved_id, 123456))
+        self.assertFalse(submit_click_order_for_review(self.database_path, approved_id, 123456))
+
+        approved = review_click_order(self.database_path, approved_id, approved=True)
+        self.assertEqual(approved["payment_status"], "paid")
+        self.assertEqual(approved["status"], "confirmed")
+        self.assertIsNone(review_click_order(self.database_path, approved_id, approved=False))
+
+        rejected_id = save_order(click_order, 0, "", self.database_path)
+        self.assertTrue(set_click_invoice_id(self.database_path, rejected_id, 654321))
+        self.assertTrue(submit_click_order_for_review(self.database_path, rejected_id, 654321))
+        rejected = review_click_order(self.database_path, rejected_id, approved=False)
+        self.assertEqual(rejected["payment_status"], "rejected")
+        self.assertEqual(rejected["status"], "cancelled")
+        self.assertIsNone(submit_click_order_for_review(self.database_path, rejected_id, 654321))
 
     def test_webapp_registration_persists_profile_and_rejects_linked_phone_claims(self):
         profile = register_customer_from_webapp(
