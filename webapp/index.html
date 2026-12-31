@@ -10,16 +10,12 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/assets/styles.css?v=maison-ambre-1">
+    <link rel="stylesheet" href="/assets/styles.css?v=checkout-refresh-2">
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
-    <script src="/assets/app.js?v=maison-ambre-1" defer></script>
+    <script src="/assets/app.js?v=checkout-refresh-2" defer></script>
   </head>
   <body>
     <div class="app-viewport">
-      <canvas id="snow-canvas" aria-hidden="true"></canvas>
-
-
-
       <!-- 01 SPLASH SCREEN -->
       <section class="screen active" id="screen-splash" aria-label="Splash">
         <div class="splash-content">
@@ -158,11 +154,6 @@
             <strong class="price-value" id="detail-price">120 000 so'm</strong>
           </div>
           <div class="product-purchase-actions">
-            <div class="detail-quantity-control" aria-label="Soni">
-              <button type="button" class="detail-quantity-btn" id="detail-quantity-minus" aria-label="Kamaytirish">−</button>
-              <output id="detail-quantity">1</output>
-              <button type="button" class="detail-quantity-btn" id="detail-quantity-plus" aria-label="Ko'paytirish">+</button>
-            </div>
             <button type="button" class="btn-gold-pill" id="btn-add-to-cart">Savatga qo'shish</button>
           </div>
         </div>
@@ -180,13 +171,6 @@
 
         <div class="screen-scroll">
           <div class="vertical-list" id="favorites-list"></div>
-          <section class="favorites-snow-play" aria-labelledby="favorites-snow-title">
-            <div class="favorites-snow-heading">
-              <h2 class="brand-serif" id="favorites-snow-title">Qor maydoni</h2>
-              <span id="favorites-snow-status" aria-live="polite">0 qor to'pi</span>
-            </div>
-            <canvas id="favorites-snow-canvas" aria-label="Qor to'plarini sudrab qor odam yasash"></canvas>
-          </section>
         </div>
       </section>
 
@@ -243,15 +227,19 @@
               <input type="text" id="order-note" class="pill-input" placeholder="Izoh (ixtiyoriy)">
             </div>
 
+            <div class="checkout-items" id="checkout-items" aria-label="Buyurtma tarkibi"></div>
             <div class="checkout-total-row">
               <strong>Jami: <span id="checkout-total-price">0 so'm</span></strong>
             </div>
 
-            <fieldset class="payment-methods" id="payment-methods">
-              <legend id="payment-method-label">To'lov usuli</legend>
-              <label id="click-payment-choice"><input type="radio" name="payment-method" value="click" checked><span id="payment-click-label">Click orqali onlayn</span></label>
-            </fieldset>
             <p class="click-payment-status" id="click-payment-status" hidden></p>
+            <div class="click-invoice" id="click-payment-invoice" hidden>
+              <div>
+                <span class="click-invoice-label" id="click-invoice-label">Click invoice raqami</span>
+                <code id="click-invoice-number"></code>
+              </div>
+              <button type="button" class="click-invoice-copy" id="btn-copy-click-invoice">Nusxalash</button>
+            </div>
             <button type="button" class="btn-outline-pill full-width" id="btn-check-click-payment" hidden>Click to'lovini tekshirish</button>
 
             <button type="submit" class="btn-gold-pill full-width" id="btn-submit-order">Telegram orqali buyurtma</button>
@@ -466,7 +454,7 @@
       <!-- TOAST NOTIFICATION -->
       <div class="toast" id="toast" role="status" aria-live="polite" hidden>
         <span id="toast-message"></span>
-        <button type="button" id="toast-cart-action" hidden>Savatni ochish</button>
+        <button type="button" id="toast-cart-action" hidden>Savatga o'tish</button>
       </div>
     </div>
   </body>

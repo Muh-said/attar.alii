@@ -14,7 +14,6 @@
     selectedProduct: null,
     selectedMl: 10,
     selectedType: "dekant",
-    detailQuantity: 1,
     homeCategory: "all",
     catalogFilter: "all",
     searchQuery: "",
@@ -118,11 +117,11 @@
     const action = document.getElementById("toast-cart-action");
     if (!action) return;
     action.textContent = {
-      "O'zbekcha": "Savatni ochish",
-      "Кириллча": "Саватни очиш",
-      Русский: "Открыть корзину",
-      English: "Open cart",
-    }[state.lang] || "Savatni ochish";
+      "O'zbekcha": "Savatga o'tish",
+      "Кириллча": "Саватга ўтиш",
+      Русский: "Перейти в корзину",
+      English: "Go to cart",
+    }[state.lang] || "Savatga o'tish";
     action.hidden = false;
   };
 
@@ -197,7 +196,6 @@
   const renderSeasonParticles = () => {
     const activeSeason = state.seasonMode === "auto" ? detectAutoSeason() : state.seasonMode;
     document.documentElement.dataset.season = activeSeason;
-      syncFavoritesSnowVisibility();
     const canvas = document.getElementById("snow-canvas");
     const splashSub = document.getElementById("splash-season-text");
     if (splashSub) {
@@ -558,12 +556,8 @@
       btn.classList.toggle("active", btn.dataset.target === screenId);
     });
 
-    if (screenId !== "screen-favorites") stopFavoritesSnowPlay();
-    syncFavoritesSnowVisibility();
     if (screenId === "screen-favorites") {
       renderFavorites();
-      updateFavoritesSnowControls();
-      if (favoritesSnowIsInSeason()) startFavoritesSnowPlay();
     }
     if (screenId === "screen-cart") renderCart();
     if (screenId === "screen-checkout") renderCheckout();
@@ -743,7 +737,6 @@
     document.getElementById("detail-title").textContent = p.name;
     document.getElementById("detail-desc").textContent = p.description;
     document.getElementById("detail-price").textContent = formatPrice(calcDetailPrice());
-    document.getElementById("detail-quantity").textContent = String(state.detailQuantity);
     document.getElementById("btn-add-to-cart").disabled = Boolean(state.pendingClickPayment);
 
     const favBtn = document.getElementById("product-fav-btn");
@@ -760,7 +753,6 @@
 
   const openProductDetail = (product) => {
     state.selectedProduct = product;
-    state.detailQuantity = 1;
     const availableMls = Object.keys(product.prices || {}).map(Number);
     state.selectedMl = availableMls[0] || 10;
     state.selectedType = product.type || "dekant";
@@ -851,19 +843,33 @@
   };
 
   const renderCheckout = () => {
-    document.getElementById("checkout-total-price").textContent = formatPrice(getCartTotal());
-    const clickChoice = document.getElementById("click-payment-choice");
-    const clickRadio = document.querySelector('input[name="payment-method"][value="click"]');
-    const submitButton = document.getElementById("btn-submit-order");
-    if (clickChoice) clickChoice.hidden = false;
-    state.paymentMethod = "click";
-    if (clickRadio) {
-      clickRadio.checked = true;
-      clickRadio.disabled = !state.clickPaymentEnabled;
+    const itemsEl = document.getElementById("checkout-items");
+    if (itemsEl) {
+      itemsEl.replaceChildren();
+      state.cart.forEach((item) => {
+        const row = document.createElement("div");
+        row.className = "checkout-item";
+        const description = document.createElement("span");
+        description.textContent = `${item.name} · ${item.ml} ml × ${item.qty}`;
+        const amount = document.createElement("strong");
+        amount.textContent = `${formatPrice(item.unitPrice)} × ${item.qty} = ${formatPrice(item.unitPrice * item.qty)}`;
+        row.append(description, amount);
+        itemsEl.appendChild(row);
+      });
     }
-    if (submitButton) submitButton.disabled = !state.clickPaymentEnabled || Boolean(state.pendingClickPayment);
+    document.getElementById("checkout-total-price").textContent = formatPrice(getCartTotal());
+    const submitButton = document.getElementById("btn-submit-order");
+    state.paymentMethod = "click";
+    if (submitButton) {
+      submitButton.disabled = !state.clickPaymentEnabled || Boolean(state.pendingClickPayment);
+      submitButton.textContent = tr("sendOrder", "Click orqali to'lash");
+    }
     const paymentStatus = document.getElementById("click-payment-status");
     const checkPaymentButton = document.getElementById("btn-check-click-payment");
+    const invoiceBlock = document.getElementById("click-payment-invoice");
+    const invoiceNumber = document.getElementById("click-invoice-number");
+    if (invoiceNumber) invoiceNumber.textContent = state.pendingClickPayment ? String(state.pendingClickPayment.invoiceId) : "";
+    if (invoiceBlock) invoiceBlock.hidden = !state.pendingClickPayment;
     if (state.pendingClickPayment && paymentStatus) {
       paymentStatus.textContent = paymentCopy().pending;
       paymentStatus.hidden = false;
@@ -1278,27 +1284,17 @@
     updateDetailUI();
   });
 
-  document.getElementById("detail-quantity-minus")?.addEventListener("click", () => {
-    state.detailQuantity = Math.max(1, state.detailQuantity - 1);
-    updateDetailUI();
-  });
-
-  document.getElementById("detail-quantity-plus")?.addEventListener("click", () => {
-    state.detailQuantity = Math.min(20, state.detailQuantity + 1);
-    updateDetailUI();
-  });
-
   document.getElementById("btn-add-to-cart")?.addEventListener("click", () => {
     const p = state.selectedProduct;
     if (!p) return;
     const unitPrice = calcDetailPrice();
     const existing = state.cart.find((i) => i.id === p.id && i.ml === state.selectedMl && i.type === state.selectedType);
-    if (existing) existing.qty += state.detailQuantity;
+    if (existing) existing.qty += 1;
     else {
-      state.cart.push({ id: p.id, name: p.name, ml: state.selectedMl, type: state.selectedType, unitPrice, qty: state.detailQuantity, image: p.image });
+      state.cart.push({ id: p.id, name: p.name, ml: state.selectedMl, type: state.selectedType, unitPrice, qty: 1, image: p.image });
     }
     saveCart();
-    navigate("screen-cart");
+    showCartToast(tr("cartAdded", "Savatga qo'shildi"));
   });
 
   document.getElementById("toast-cart-action")?.addEventListener("click", () => {
@@ -1359,6 +1355,27 @@
     } finally {
       button.disabled = false;
     }
+  });
+
+  document.getElementById("btn-copy-click-invoice")?.addEventListener("click", async () => {
+    const invoiceId = state.pendingClickPayment?.invoiceId;
+    if (!invoiceId) return;
+    let copied = false;
+    try {
+      await navigator.clipboard.writeText(String(invoiceId));
+      copied = true;
+    } catch {
+      const input = document.createElement("textarea");
+      input.value = String(invoiceId);
+      input.setAttribute("readonly", "");
+      input.style.position = "fixed";
+      input.style.opacity = "0";
+      document.body.appendChild(input);
+      input.select();
+      copied = document.execCommand("copy");
+      input.remove();
+    }
+    showToast(copied ? tr("invoiceCopied", "Click raqami nusxalandi") : tr("invoiceCopyFailed", "Raqamni nusxalab bo'lmadi"));
   });
 
   // Delivery Buttons (Olib ketish / Joylashuvni yuborish)
@@ -1476,9 +1493,12 @@
         body: JSON.stringify(payload),
       });
       const result = await response.json().catch(() => ({}));
+      const invoiceId = result.payment?.invoice_id;
+      const validInvoiceId = (typeof invoiceId === "string" && /^\d+$/.test(invoiceId))
+        || Number.isSafeInteger(invoiceId);
       const clickPending = payload.payment_method === "click"
         && result.payment?.status === "pending"
-        && Number.isInteger(result.payment.invoice_id);
+        && validInvoiceId;
       if (!response.ok || !result.ok || (!result.admin_notified && !clickPending)) {
         throw new Error(result.error === "admin_notification_failed" ? tr("adminNotifyFailed", "Admin bildirishnomasi yuborilmadi. Qayta urinib ko'ring.") : tr("sendFailed", "Buyurtmani yuborib bo'lmadi."));
       }
@@ -1497,7 +1517,7 @@
       if (clickPending) {
         state.pendingClickPayment = {
           orderId: result.order_id,
-          invoiceId: result.payment.invoice_id,
+          invoiceId: String(invoiceId),
           payload,
           total: result.total,
         };
@@ -1509,6 +1529,7 @@
           status.hidden = false;
         }
         if (checkButton) checkButton.hidden = false;
+        renderCheckout();
         showToast(paymentCopy().pending);
         return;
       }
@@ -1636,6 +1657,8 @@
     "O'zbekcha": {
       savedAddressChoose: "Saqlangan manzilni tanlang", houseNumber: "Uy yoki xonadon raqami",
       locationRequired: "Yetkazib berish uchun joylashuvni tanlang yoki yuboring.",
+      invoiceLabel: "Click invoice raqami", copyInvoice: "Nusxalash",
+      invoiceCopied: "Click raqami nusxalandi", invoiceCopyFailed: "Raqamni nusxalab bo'lmadi",
       openMap: "Google Maps’da ochish", noSavedAddresses: "Saqlangan manzillar yo‘q",
       profileRequired: "Ism va telefon raqamingizni bir marta kiriting.", profileSaveFailed: "Profil saqlanmadi.",
       mapPinAddress: "Xaritadagi manzil",
@@ -1643,6 +1666,8 @@
     "Кириллча": {
       savedAddressChoose: "Сақланган манзилни танланг", houseNumber: "Уй ёки хонадон рақами",
       locationRequired: "Етказиб бериш учун жойлашувни танланг ёки юборинг.",
+      invoiceLabel: "Click invoice рақами", copyInvoice: "Нусхалаш",
+      invoiceCopied: "Click рақами нусхаланди", invoiceCopyFailed: "Рақамни нусхалаб бўлмади",
       openMap: "Google Maps’да очиш", noSavedAddresses: "Сақланган манзиллар йўқ",
       profileRequired: "Исм ва телефон рақамингизни бир марта киритинг.", profileSaveFailed: "Профил сақланмади.",
       mapPinAddress: "Харитадаги манзил",
@@ -1650,6 +1675,8 @@
     "Русский": {
       savedAddressChoose: "Выберите сохранённый адрес", houseNumber: "Номер дома или квартиры",
       locationRequired: "Выберите сохранённый адрес или отправьте геопозицию.",
+      invoiceLabel: "Номер счёта Click", copyInvoice: "Копировать",
+      invoiceCopied: "Номер Click скопирован", invoiceCopyFailed: "Не удалось скопировать номер",
       openMap: "Открыть в Google Maps", noSavedAddresses: "Сохранённых адресов нет",
       profileRequired: "Один раз укажите имя и номер телефона.", profileSaveFailed: "Не удалось сохранить профиль.",
       mapPinAddress: "Адрес на карте",
@@ -1657,6 +1684,8 @@
     English: {
       savedAddressChoose: "Choose a saved address", houseNumber: "House or apartment number",
       locationRequired: "Choose a saved address or share your location.",
+      invoiceLabel: "Click invoice number", copyInvoice: "Copy",
+      invoiceCopied: "Click number copied", invoiceCopyFailed: "Could not copy the number",
       openMap: "Open in Google Maps", noSavedAddresses: "No saved addresses",
       profileRequired: "Enter your name and phone number once.", profileSaveFailed: "Could not save your profile.",
       mapPinAddress: "Map location",
@@ -1710,9 +1739,9 @@
     set("btn-add-to-cart", t.addCart);
     set("btn-go-checkout", t.checkout);
     set("btn-submit-order", t.sendOrder);
-    set("payment-method-label", paymentCopy().method);
-    set("payment-click-label", paymentCopy().click);
     set("btn-check-click-payment", paymentCopy().check);
+    set("click-invoice-label", tr("invoiceLabel", "Click invoice raqami"));
+    set("btn-copy-click-invoice", tr("copyInvoice", "Nusxalash"));
     set("btn-delivery-pickup", t.pickup);
     set("btn-delivery-location", t.sendLoc);
     const checkoutStatus = document.getElementById("checkout-address-status");
@@ -1765,14 +1794,6 @@
     if (adminLabel) adminLabel.textContent = t.admin;
     const seasonSettingLabel = document.getElementById("admin-season-label");
     if (seasonSettingLabel) seasonSettingLabel.textContent = t.season;
-    const snowTitle = document.getElementById("favorites-snow-title");
-    if (snowTitle) {
-      snowTitle.textContent = {
-        "O'zbekcha": "Qor maydoni", "Кириллча": "Қор майдони",
-        Русский: "Снежная площадка", English: "Snow play",
-      }[state.lang] || "Snow play";
-    }
-    updateFavoritesSnowControls();
     document.querySelectorAll("#admin-season-select option").forEach((option) => {
       option.textContent = seasonLabel(option.value);
     });

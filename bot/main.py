@@ -1532,7 +1532,7 @@ async def api_create_order(request: web.Request) -> web.Response:
                 "payment": {
                     "method": payment_method,
                     "invoice_sent": invoice_sent,
-                    "invoice_id": click_invoice_id,
+                    "invoice_id": str(click_invoice_id) if click_invoice_id is not None else None,
                     "status": "pending" if payment_method == "click" else None,
                 },
             }
