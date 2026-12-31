@@ -28,16 +28,19 @@
     cart: restoreSubmittedClickOrder ? [] : JSON.parse(localStorage.getItem("ma_cart") || "[]"),
     user: JSON.parse(localStorage.getItem("ma_user") || '{"name":"Mehmon","phone":""}'),
     theme: localStorage.getItem("ma_theme") || "light",
+    themeMode: localStorage.getItem("ma_theme_mode") || (localStorage.getItem("ma_theme") === "dark" ? "dark" : "light"),
     seasonMode: "auto",
     lang: localStorage.getItem("ma_lang") || "O'zbekcha",
     deliveryMode: "location",
     deliveryLocation: "",
     deliveryCoordinates: null,
     savedAddresses: [],
+    checkoutSuccess: null,
     naborSelection: [],
     isAdmin: false,
     clickPaymentEnabled: false,
-    paymentMethod: "click",
+    telegramPaymentEnabled: false,
+    paymentMethod: savedPendingClickPayment && !restoreSubmittedClickOrder ? "click" : "on_receipt",
     pendingClickPayment: restoreSubmittedClickOrder ? null : savedPendingClickPayment,
     orders: JSON.parse(localStorage.getItem("ma_orders") || "[]"),
   };
@@ -90,6 +93,45 @@
     },
   };
   const paymentCopy = () => PAYMENT_COPY[state.lang] || PAYMENT_COPY["O'zbekcha"];
+  const CHECKOUT_COPY = {
+    "O'zbekcha": {
+      summary: "Buyurtma tarkibi", products: "Mahsulotlar", delivery: "Yetkazib berish", customer: "Siz haqingizda",
+      name: "Ism", phone: "Telefon raqam", address: "Ko'cha, mahalla va mo'ljal", house: "Uy yoki xonadon raqami",
+      note: "Izoh (ixtiyoriy)", payment: "To'lov usuli", receipt: "Qabul qilganda to'lash", telegram: "Telegram orqali to'lash",
+      click: "Click orqali onlayn", confirm: "Buyurtmani tasdiqlash", bundle: "5 ta 10 ml + 6-chisi bepul",
+      successTitle: "Buyurtma qabul qilindi", successMessage: "Buyurtmangiz muvaffaqiyatli yuborildi.",
+      orderNumber: "Buyurtma raqami", home: "Asosiy", deliveryFree: "Bepul", pickup: "Olib ketish tanlandi",
+      locationAction: "Joylashuvni yuborish", pickupAction: "Olib ketish", startOrder: "Buyurtma berish",
+    },
+    "Кириллча": {
+      summary: "Буюртма таркиби", products: "Маҳсулотлар", delivery: "Етказиб бериш", customer: "Сиз ҳақингизда",
+      name: "Исм", phone: "Телефон рақам", address: "Кўча, маҳалла ва мўлжал", house: "Уй ёки хонадон рақами",
+      note: "Изоҳ (ихтиёрий)", payment: "Тўлов усули", receipt: "Қабул қилганда тўлаш", telegram: "Telegram орқали тўлаш",
+      click: "Click орқали онлайн", confirm: "Буюртмани тасдиқлаш", bundle: "5 та 10 мл + 6-чиси бепул",
+      successTitle: "Буюртма қабул қилинди", successMessage: "Буюртмангиз муваффақиятли юборилди.",
+      orderNumber: "Буюртма рақами", home: "Асосий", deliveryFree: "Бепул", pickup: "Олиб кетиш танланди",
+      locationAction: "Жойлашувни юбориш", pickupAction: "Олиб кетиш", startOrder: "Буюртма бериш",
+    },
+    Русский: {
+      summary: "Состав заказа", products: "Товары", delivery: "Доставка", customer: "Ваши данные",
+      name: "Имя", phone: "Номер телефона", address: "Улица, район и ориентир", house: "Дом или квартира",
+      note: "Комментарий (необязательно)", payment: "Способ оплаты", receipt: "Оплата при получении", telegram: "Оплата через Telegram",
+      click: "Онлайн через Click", confirm: "Подтвердить заказ", bundle: "5 ароматов по 10 мл + 6-й бесплатно",
+      successTitle: "Заказ принят", successMessage: "Ваш заказ успешно отправлен.",
+      orderNumber: "Номер заказа", home: "Главная", deliveryFree: "Бесплатно", pickup: "Выбран самовывоз",
+      locationAction: "Отправить геопозицию", pickupAction: "Самовывоз", startOrder: "Оформить заказ",
+    },
+    English: {
+      summary: "Order summary", products: "Items", delivery: "Delivery", customer: "Your details",
+      name: "Name", phone: "Phone number", address: "Street, district and landmark", house: "House or apartment",
+      note: "Note (optional)", payment: "Payment method", receipt: "Pay on receipt", telegram: "Pay with Telegram",
+      click: "Pay online with Click", confirm: "Confirm order", bundle: "5 × 10 ml + the 6th free",
+      successTitle: "Order received", successMessage: "Your order has been submitted successfully.",
+      orderNumber: "Order reference", home: "Home", deliveryFree: "Free", pickup: "Pickup selected",
+      locationAction: "Share location", pickupAction: "Pickup", startOrder: "Place order",
+    },
+  };
+  const checkoutCopy = () => CHECKOUT_COPY[state.lang] || CHECKOUT_COPY["O'zbekcha"];
 
   const productDetailTemplate = (size) => `<button type="button" data-detail-size="${size}">${size} ml</button>`;
   const updateProductDetailAvailability = (isAvailable) => {
@@ -101,6 +143,16 @@
     const numberLocale = { "O'zbekcha": "uz-UZ", "Кириллча": "uz-UZ", "Русский": "ru-RU", English: "en-US" }[state.lang] || "uz-UZ";
     const currencyLabel = { "O'zbekcha": "so'm", "Кириллча": "сўм", "Русский": "сум", English: "UZS" }[state.lang] || "so'm";
     return `${Number(num || 0).toLocaleString(numberLocale)} ${currencyLabel}`;
+  };
+
+  const formatUzbekPhone = (value) => {
+    let digits = String(value || "").replace(/\D/g, "");
+    if (digits.startsWith("998")) digits = digits.slice(3);
+    else if (digits.startsWith("0")) digits = digits.slice(1);
+    digits = digits.slice(0, 9);
+    if (!digits) return "";
+    const groups = [digits.slice(0, 2), digits.slice(2, 5), digits.slice(5, 7), digits.slice(7, 9)].filter(Boolean);
+    return `+998 ${groups.join(" ")}`;
   };
 
   const getMinPrice = (p) => {
@@ -160,9 +212,17 @@
     localStorage.setItem("ma_theme", theme);
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) metaTheme.setAttribute("content", theme === "dark" ? "#0D0C0A" : "#F7F2E8");
-    const label = document.getElementById("theme-menu-label");
-    const locale = I18N[state.lang] || I18N["O'zbekcha"];
-    if (label) label.textContent = `${locale.theme}: ${theme === "dark" ? locale.themeDark : locale.themeLight}`;
+    document.querySelectorAll("[data-theme-mode]").forEach((button) => {
+      button.classList.toggle("active", button.dataset.themeMode === state.themeMode);
+      button.setAttribute("aria-pressed", String(button.dataset.themeMode === state.themeMode));
+    });
+  };
+
+  const setThemeMode = (mode) => {
+    state.themeMode = mode;
+    localStorage.setItem("ma_theme_mode", mode);
+    const prefersDark = window.matchMedia?.("(prefers-color-scheme: dark)").matches;
+    applyTheme(mode === "auto" ? (prefersDark ? "dark" : "light") : mode);
   };
 
   const SNOWFLAKE_STYLES = [
@@ -581,6 +641,8 @@
     const targetEl = document.getElementById(screenId);
     const bottomNav = document.getElementById("bottom-nav");
     if (bottomNav && targetEl) bottomNav.hidden = !targetEl.classList.contains("has-nav");
+    const globalHeader = document.getElementById("app-global-header");
+    if (globalHeader && targetEl) globalHeader.hidden = !targetEl.classList.contains("has-nav");
     targetEl?.querySelectorAll(".screen-scroll").forEach((scrollArea) => {
       scrollArea.scrollTop = 0;
       scrollArea.scrollLeft = 0;
@@ -604,6 +666,39 @@
     renderCatalog();
   };
 
+  const addProductToCart = (product, ml, type = product.type || "dekant") => {
+    if (state.pendingClickPayment) {
+      showToast(paymentCopy().pending);
+      return false;
+    }
+    if (!product || product.is_available === false || product.outOfStock) {
+      showToast(tr("soldOut", "Hozircha bu mahsulot qolmadi"));
+      return false;
+    }
+    const unitPrice = product.prices?.[ml] || getMinPrice(product);
+    const existing = state.cart.find((item) => item.id === product.id && item.ml === ml && item.type === type);
+    if (existing) existing.qty += 1;
+    else state.cart.push({ id: product.id, name: product.name, ml, type, unitPrice, qty: 1, image: product.image });
+    saveCart();
+    showCartToast(tr("cartAdded", "Savatga qo'shildi"));
+    return true;
+  };
+
+  const renderHeroProducts = () => {
+    const heroProducts = document.getElementById("hero-products");
+    if (!heroProducts) return;
+    const products = state.products.filter((product) => product.is_available !== false && !product.outOfStock).slice(0, 3);
+    heroProducts.replaceChildren(...products.map((product) => {
+      const volume = Number(Object.keys(product.prices || {})[0]);
+      const sample = document.createElement("button");
+      sample.type = "button";
+      sample.className = "hero-product";
+      sample.innerHTML = `<span class="hero-product-image"><img src="${escapeHTML(product.image)}" alt="" loading="lazy"></span><span class="hero-product-name">${escapeHTML(product.name)}</span><span class="hero-product-price">${formatPrice(product.prices?.[volume] || getMinPrice(product))}</span>`;
+      sample.addEventListener("click", () => openProductDetail(product));
+      return sample;
+    }));
+  };
+
   const createProductCard = (product) => {
     const card = document.createElement("article");
     card.className = "product-card";
@@ -617,9 +712,11 @@
       <div class="product-card-img-wrap">
         <img class="product-card-img" src="${escapeHTML(product.image)}" alt="${escapeHTML(product.name)}" loading="lazy">
       </div>
+      <span class="product-card-category">${escapeHTML(product.type === "original" ? tr("original", "Original") : tr("decant", "Dekant"))}</span>
       <h4 class="product-card-title">${escapeHTML(product.name)}</h4>
+      <p class="product-card-note">${escapeHTML(product.description || "")}</p>
       <p class="product-card-meta">${firstMl} ml</p>
-      <span class="product-card-price">${formatPrice(getMinPrice(product))}</span>
+      <div class="product-card-bottom"><span class="product-card-price">${formatPrice(getMinPrice(product))}</span><button type="button" class="quick-add-btn" data-quick-add aria-label="${escapeHTML(tr("addCart", "Savatga qo'shish"))}">+</button></div>
       ${product.outOfStock ? `<span class="out-of-stock-badge">${tr("outOfStock", "Qolmadi")}</span>` : ""}
       ${
         state.isAdmin
@@ -633,6 +730,11 @@
     `;
 
     card.addEventListener("click", (e) => {
+      if (e.target.closest("[data-quick-add]")) {
+        e.stopPropagation();
+        addProductToCart(product, Number(firstMl));
+        return;
+      }
       const admBtn = e.target.closest("[data-adm]");
       if (admBtn) {
         e.stopPropagation();
@@ -674,7 +776,13 @@
   };
 
   const renderHome = () => {
+    renderHeroProducts();
     renderSeasonalProducts();
+    const hasSeasonalProducts = !document.getElementById("seasonal-promo")?.hidden;
+    const popularIndex = document.getElementById("home-popular-index");
+    const collectionIndex = document.getElementById("home-collection-index");
+    if (popularIndex) popularIndex.textContent = `№ ${hasSeasonalProducts ? "02" : "01"} · ATTAR ALII TANLOVI`;
+    if (collectionIndex) collectionIndex.textContent = `№ ${hasSeasonalProducts ? "03" : "02"} · IFORLAR OLAMI`;
     const grid = document.getElementById("home-popular-grid");
     if (!grid) return;
     grid.innerHTML = "";
@@ -770,7 +878,10 @@
     document.getElementById("detail-image").src = p.image;
     document.getElementById("detail-image").alt = p.name;
     document.getElementById("detail-title").textContent = p.name;
+    document.getElementById("detail-sticky-title").textContent = p.name;
+    document.getElementById("detail-breadcrumb-name").textContent = p.name;
     document.getElementById("detail-desc").textContent = p.description;
+    document.getElementById("detail-selected-volume").textContent = `${state.selectedMl} ml`;
     document.getElementById("detail-price").textContent = formatPrice(calcDetailPrice());
     document.getElementById("btn-add-to-cart").disabled = Boolean(state.pendingClickPayment);
 
@@ -784,6 +895,13 @@
       c.style.display = isAvail ? "inline-flex" : "none";
       c.classList.toggle("active", ml === state.selectedMl);
     });
+    const similarSection = document.getElementById("detail-similar-section");
+    const similarGrid = document.getElementById("detail-similar-products");
+    if (similarSection && similarGrid) {
+      const similar = state.products.filter((product) => product.id !== p.id && (!p.category || product.category === p.category)).slice(0, 4);
+      similarSection.hidden = similar.length === 0;
+      similarGrid.replaceChildren(...similar.map(createProductCard));
+    }
   };
 
   const openProductDetail = (product) => {
@@ -884,22 +1002,76 @@
       state.cart.forEach((item) => {
         const row = document.createElement("div");
         row.className = "checkout-item";
-        const description = document.createElement("span");
-        description.textContent = `${item.name} · ${item.ml} ml × ${item.qty}`;
+        const image = document.createElement("img");
+        image.src = item.image || "";
+        image.alt = "";
+        image.loading = "lazy";
+        const copy = document.createElement("div");
+        copy.className = "checkout-item-copy";
+        const name = document.createElement("strong");
+        name.textContent = item.name;
+        const details = document.createElement("span");
+        details.textContent = `${item.type === "nabor" ? tr("nabor", "Nabor 5+1") : `${item.ml} ml`} × ${item.qty}`;
         const amount = document.createElement("strong");
-        amount.textContent = `${formatPrice(item.unitPrice)} × ${item.qty} = ${formatPrice(item.unitPrice * item.qty)}`;
-        row.append(description, amount);
+        amount.className = "checkout-item-price";
+        amount.textContent = formatPrice(item.unitPrice * item.qty);
+        copy.append(name, details);
+        row.append(image, copy, amount);
         itemsEl.appendChild(row);
       });
     }
-    document.getElementById("checkout-total-price").textContent = formatPrice(getCartTotal());
+    const total = getCartTotal();
+    const bundleNote = document.getElementById("checkout-bundle-note");
+    if (bundleNote) {
+      bundleNote.hidden = !state.cart.some((item) => item.type === "nabor");
+      bundleNote.textContent = checkoutCopy().bundle;
+    }
+    ["checkout-subtotal", "checkout-total-price", "checkout-sticky-total"].forEach((id) => {
+      const element = document.getElementById(id);
+      if (element) element.textContent = formatPrice(total);
+    });
+    const deliveryLabel = document.getElementById("checkout-delivery-label");
+    if (deliveryLabel) deliveryLabel.textContent = state.deliveryMode === "location" ? checkoutCopy().delivery : checkoutCopy().pickup;
+    const deliveryFee = document.getElementById("checkout-delivery-fee");
+    if (deliveryFee) deliveryFee.textContent = checkoutCopy().deliveryFree;
+
+    const telegramUser = tg?.initDataUnsafe?.user;
+    const telegramName = telegramUser
+      ? [telegramUser.first_name, telegramUser.last_name].filter(Boolean).join(" ")
+      : "";
+    const nameInput = document.getElementById("order-name");
+    const phoneInput = document.getElementById("order-phone");
+    if (nameInput && !nameInput.dataset.initialized) {
+      nameInput.value = state.user.name && state.user.name !== "Mehmon" ? state.user.name : telegramName;
+      nameInput.dataset.initialized = "true";
+    }
+    if (phoneInput && !phoneInput.dataset.initialized) {
+      phoneInput.value = formatUzbekPhone(state.user.phone || "");
+      phoneInput.dataset.initialized = "true";
+    }
+
     const submitButton = document.getElementById("btn-submit-order");
-    state.paymentMethod = "click";
+    const paymentOptions = {
+      on_receipt: true,
+      telegram: state.telegramPaymentEnabled && Boolean(tg?.initData),
+      click: state.clickPaymentEnabled,
+    };
+    Object.entries(paymentOptions).forEach(([method, enabled]) => {
+      const option = document.getElementById(`payment-option-${method === "on_receipt" ? "receipt" : method}`);
+      if (option) option.hidden = !enabled;
+    });
+    if (!paymentOptions[state.paymentMethod]) state.paymentMethod = "on_receipt";
+    document.querySelectorAll('input[name="payment-method"]').forEach((radio) => {
+      radio.checked = radio.value === state.paymentMethod;
+    });
+    const clickCardPanel = document.getElementById("click-card-panel");
+    if (clickCardPanel) clickCardPanel.hidden = state.paymentMethod !== "click" || Boolean(state.pendingClickPayment);
     if (submitButton) {
-      submitButton.disabled = !state.clickPaymentEnabled || Boolean(state.pendingClickPayment?.submitted);
+      submitButton.disabled = Boolean(state.pendingClickPayment?.submitted)
+        || (state.paymentMethod === "click" && !state.clickPaymentEnabled);
       submitButton.textContent = state.pendingClickPayment
         ? (state.pendingClickPayment.submitted ? paymentCopy().submitted : paymentCopy().confirm)
-        : tr("sendOrder", "Click orqali to'lash");
+        : checkoutCopy().confirm;
     }
     const paymentStatus = document.getElementById("click-payment-status");
     const invoiceBlock = document.getElementById("click-payment-invoice");
@@ -911,16 +1083,19 @@
         ? paymentCopy().underReview
         : paymentCopy().pending;
       paymentStatus.hidden = false;
-    } else if (!state.clickPaymentEnabled && paymentStatus) {
-      paymentStatus.textContent = tr("clickUnavailable", "Click merchant to'lovi sozlanmagan. Buyurtma berib bo'lmaydi.");
-      paymentStatus.hidden = false;
     } else if (!state.pendingClickPayment && paymentStatus) {
       paymentStatus.hidden = true;
     }
     const delivery = state.deliveryMode === "location";
+    document.getElementById("btn-delivery-location")?.classList.toggle("active", delivery);
+    document.getElementById("btn-delivery-location")?.setAttribute("aria-pressed", String(delivery));
+    document.getElementById("btn-delivery-pickup")?.classList.toggle("active", !delivery);
+    document.getElementById("btn-delivery-pickup")?.setAttribute("aria-pressed", String(!delivery));
     const addressStatus = document.getElementById("checkout-address-status");
     if (addressStatus && !state.deliveryCoordinates) {
-      addressStatus.textContent = tr("locationRequired", "Yetkazib berish uchun joylashuvni yuboring.");
+      addressStatus.textContent = delivery
+        ? tr("locationRequired", "Yetkazib berish uchun joylashuvni yuboring.")
+        : checkoutCopy().pickup;
     }
     const houseGroup = document.getElementById("house-number-group");
     const houseInput = document.getElementById("order-house-number");
@@ -935,12 +1110,36 @@
       houseInput.required = delivery && !savedHouseNumber;
       if (savedHouseNumber) houseInput.value = savedHouseNumber;
     }
+    const addressInput = document.getElementById("order-address-details");
+    if (addressInput) addressInput.required = delivery;
     if (savedGroup) savedGroup.hidden = !delivery || state.savedAddresses.length === 0;
     if (savedSelect) {
       const selectedId = state.deliveryCoordinates?.savedId || "";
       savedSelect.innerHTML = `<option value="">${tr("savedAddressChoose", "Saqlangan manzilni tanlang")}</option>` +
         state.savedAddresses.map((address) => `<option value="${escapeHTML(address.id)}" ${String(address.id) === String(selectedId) ? "selected" : ""}>${escapeHTML(readableAddress(address))}</option>`).join("");
     }
+    const form = document.getElementById("checkout-form");
+    const success = document.getElementById("checkout-success");
+    const bottomBar = document.getElementById("checkout-bottom-bar");
+    if (form) form.hidden = Boolean(state.checkoutSuccess);
+    if (success) success.hidden = !state.checkoutSuccess;
+    if (bottomBar) bottomBar.hidden = Boolean(state.checkoutSuccess);
+    if (state.checkoutSuccess) {
+      document.getElementById("checkout-success-title").textContent = checkoutCopy().successTitle;
+      document.getElementById("checkout-success-message").textContent = checkoutCopy().successMessage;
+      document.getElementById("checkout-order-reference-label").textContent = checkoutCopy().orderNumber;
+      document.getElementById("checkout-order-reference").textContent = state.checkoutSuccess.orderId || "";
+      document.getElementById("btn-checkout-home").textContent = checkoutCopy().home;
+    }
+  };
+
+  const completeCheckout = (orderId) => {
+    state.checkoutSuccess = { orderId: String(orderId || "") };
+    state.cart = [];
+    state.pendingClickPayment = null;
+    localStorage.removeItem("ma_pending_click_payment");
+    saveCart();
+    renderCheckout();
   };
 
   const loadSavedAddresses = async () => {
@@ -1280,7 +1479,14 @@
     renderHome();
   });
 
-  document.getElementById("hero-banner-cta")?.addEventListener("click", openNaborModal);
+  document.getElementById("btn-open-nabor")?.addEventListener("click", openNaborModal);
+  document.getElementById("hero-catalog-cta")?.addEventListener("click", () => navigate("screen-catalog"));
+  document.querySelectorAll(".global-brand, .product-breadcrumb [data-target]").forEach((button) => {
+    button.addEventListener("click", (event) => {
+      event.preventDefault();
+      navigate(button.dataset.target);
+    });
+  });
   document.getElementById("btn-see-all-popular")?.addEventListener("click", () => navigate("screen-catalog"));
 
   document.querySelectorAll("#home-category-chips .chip").forEach((chip) => {
@@ -1328,14 +1534,15 @@
   document.getElementById("btn-add-to-cart")?.addEventListener("click", () => {
     const p = state.selectedProduct;
     if (!p) return;
-    const unitPrice = calcDetailPrice();
-    const existing = state.cart.find((i) => i.id === p.id && i.ml === state.selectedMl && i.type === state.selectedType);
-    if (existing) existing.qty += 1;
-    else {
-      state.cart.push({ id: p.id, name: p.name, ml: state.selectedMl, type: state.selectedType, unitPrice, qty: 1, image: p.image });
+    addProductToCart(p, state.selectedMl, state.selectedType);
+  });
+
+  document.getElementById("btn-product-order")?.addEventListener("click", () => {
+    const p = state.selectedProduct;
+    if (p && addProductToCart(p, state.selectedMl, state.selectedType)) {
+      state.checkoutSuccess = null;
+      navigate("screen-checkout");
     }
-    saveCart();
-    showCartToast(tr("cartAdded", "Savatga qo'shildi"));
   });
 
   document.getElementById("toast-cart-action")?.addEventListener("click", () => {
@@ -1345,13 +1552,32 @@
 
   document.getElementById("btn-go-checkout")?.addEventListener("click", () => {
     if (state.cart.length === 0) return showToast(tr("cartEmpty", "Savatcha bo'sh"));
+    state.checkoutSuccess = null;
     navigate("screen-checkout");
+  });
+
+  document.getElementById("btn-checkout-home")?.addEventListener("click", () => navigate("screen-home"));
+
+  document.getElementById("btn-continue-shopping")?.addEventListener("click", () => navigate("screen-catalog"));
+  document.getElementById("btn-clear-cart")?.addEventListener("click", () => {
+    if (state.pendingClickPayment) return;
+    state.cart = [];
+    saveCart();
+    renderCart();
   });
 
   document.querySelectorAll('input[name="payment-method"]').forEach((radio) => {
     radio.addEventListener("change", () => {
-      if (radio.checked) state.paymentMethod = radio.value;
+      if (radio.checked) {
+        state.paymentMethod = radio.value;
+        renderCheckout();
+      }
     });
+  });
+
+  document.getElementById("order-phone")?.addEventListener("input", (event) => {
+    const input = event.currentTarget;
+    input.value = formatUzbekPhone(input.value);
   });
 
   document.getElementById("btn-copy-click-invoice")?.addEventListener("click", async () => {
@@ -1406,11 +1632,19 @@
     }
   });
 
+  document.getElementById("btn-delivery-pickup")?.addEventListener("click", () => {
+    state.deliveryMode = "pickup";
+    state.deliveryCoordinates = null;
+    state.deliveryLocation = "";
+    renderCheckout();
+  });
+
   document.getElementById("saved-address-select")?.addEventListener("change", (event) => {
     const address = state.savedAddresses.find((item) => String(item.id) === event.target.value);
     if (!address) return;
     state.deliveryCoordinates = { lat: Number(address.lat), lng: Number(address.lng), savedId: address.id };
     state.deliveryLocation = readableAddress(address);
+    document.getElementById("order-address-details").value = readableAddress(address);
     document.getElementById("checkout-address-status").textContent = state.deliveryLocation;
     renderCheckout();
   });
@@ -1436,10 +1670,7 @@
         });
         const result = await response.json().catch(() => ({}));
         if (!response.ok || !result.ok) throw new Error(result.error || tr("sendFailed", "Buyurtmani yuborib bo'lmadi."));
-        state.pendingClickPayment.submitted = true;
-        localStorage.setItem("ma_pending_click_payment", JSON.stringify(state.pendingClickPayment));
-        renderCheckout();
-        showToast(paymentCopy().submitted);
+        completeCheckout(pending.orderId);
       } catch (error) {
         showToast(error.message || tr("serverError", "Server bilan bog'lanishda xatolik yuz berdi."));
         submitButton.disabled = false;
@@ -1468,12 +1699,12 @@
       return;
     }
     const payload = {
-      name: state.user.name || "",
-      phone: state.user.phone || "",
+      name: document.getElementById("order-name")?.value.trim() || "",
+      phone: formatUzbekPhone(document.getElementById("order-phone")?.value || ""),
       fulfillment: state.deliveryMode === "location" ? "delivery" : "pickup",
-      payment_method: "click",
+      payment_method: state.paymentMethod,
       address: state.deliveryMode === "location"
-        ? (coordinates.savedId ? state.deliveryLocation : tr("mapPinAddress", "Xaritadagi manzil"))
+        ? (document.getElementById("order-address-details")?.value.trim() || state.deliveryLocation || tr("mapPinAddress", "Xaritadagi manzil"))
         : "",
       house_number: state.deliveryMode === "location" ? houseNumber : "",
       lat: coordinates?.lat ?? null,
@@ -1536,12 +1767,14 @@
         showToast(paymentCopy().pending);
         return;
       }
-      throw new Error(tr("clickPendingMissing", "Click to'lov invoice raqami qaytmadi. Qayta urinib ko'ring."));
+      state.user = { name: payload.name, phone: payload.phone };
+      localStorage.setItem("ma_user", JSON.stringify(state.user));
+      completeCheckout(result.order_id);
     } catch (error) {
       showToast(error.message || tr("serverError", "Server bilan bog'lanishda xatolik yuz berdi."));
     } finally {
       if (submitButton && !state.pendingClickPayment) {
-        submitButton.disabled = !state.clickPaymentEnabled;
+        submitButton.disabled = state.paymentMethod === "click" && !state.clickPaymentEnabled;
         applyTranslations();
       }
     }
@@ -1556,9 +1789,15 @@
   });
 
   // Profile Menu Actions
-  document.getElementById("menu-theme-toggle")?.addEventListener("click", async () => {
-    applyTheme(state.theme === "light" ? "dark" : "light");
-    if (state.isAdmin) await saveAdminSettings();
+  document.querySelectorAll("[data-theme-mode]").forEach((button) => {
+    button.addEventListener("click", async () => {
+      setThemeMode(button.dataset.themeMode);
+      if (state.isAdmin) await saveAdminSettings();
+    });
+  });
+
+  window.matchMedia?.("(prefers-color-scheme: dark)").addEventListener("change", (event) => {
+    if (state.themeMode === "auto") applyTheme(event.matches ? "dark" : "light");
   });
 
   document.getElementById("admin-season-select")?.addEventListener("change", async (event) => {
@@ -1600,7 +1839,7 @@
       addCart: "Savatga qo'shish", checkout: "Rasmiylashtirish", sendOrder: "Click orqali to'lash",
       clickUnavailable: "Click merchant to'lovi sozlanmagan. Buyurtma berib bo'lmaydi.",
       pickup: "Olib ketish", sendLoc: "Joylashuvni yuborish",
-      navHome: "Asosiy", navCat: "Katalog", navFav: "Sevimli", navCart: "Savat", navProf: "Profil",
+      navHome: "Asosiy", navCat: "Katalog", navFav: "Sevimlilar", navCart: "Savat", navProf: "Profil",
       welcome: "Xush kelibsiz", loginHint: "Telefon raqamingiz bilan kiring", name: "Ismingiz", continue: "Davom etish", telegramLogin: "Telegram orqali kirish", telegramOnly: "Telegram orqali kirish uchun ilovani Telegram ichida oching.",
       adminAdd: "Mahsulot qo'shish", adminEdit: "Mahsulotni tahrirlash", adminProductName: "Mahsulot nomi", category: "Bo'lim", chooseImage: "Rasm tanlash (fayldan)", adminDescription: "Izoh (hid notalari)", adminVolumes: "Mavjud hajmlar va narxlar (so'm):",
       stockMarked: "Qolmadi deb belgilandi", stockRestored: "Sotuvga qaytarildi", deleted: "Mahsulot o'chirildi", soldOut: "Hozircha bu mahsulot qolmadi", sixSelected: "6 ta atir tanlandi", chooseSix: "6 ta atir tanlang (5+1)", setAdded: "Nabor savatga qo'shildi!", imageDeleted: "Rasm o'chirildi", priceRequired: "Kamida 1 ta hajm va narx kiriting", productUpdated: "Mahsulot yangilandi", productAdded: "Yangi mahsulot qo'shildi", cartAdded: "Savatga qo'shildi", cartEmpty: "Savatcha bo'sh", locationFinding: "Joylashuv aniqlanmoqda...", locationUnsupported: "Brauzer geolokatsiyani qo'llamaydi", locationDenied: "Joylashuvga ruxsat berilmadi", locationFound: "Manzil aniqlandi: {lat}, {lng}", assistantError: "Javob olishda xatolik yuz berdi.", assistantConnectionError: "Server bilan bog'lanishda xatolik yuz berdi.", profileSaved: "Profil saqlandi", adminsOnly: "Faqat adminlar uchun!",
@@ -1615,7 +1854,7 @@
       addCart: "Саватга қўшиш", checkout: "Расмийлаштириш", sendOrder: "Click орқали тўлаш",
       clickUnavailable: "Click merchant тўлови созланмаган. Буюртма бериб бўлмайди.",
       pickup: "Олиб кетиш", sendLoc: "Жойлашувни юбориш",
-      navHome: "Асосий", navCat: "Каталог", navFav: "Севимли", navCart: "Сават", navProf: "Профил",
+      navHome: "Асосий", navCat: "Каталог", navFav: "Севимлилар", navCart: "Сават", navProf: "Профил",
       welcome: "Хуш келибсиз", loginHint: "Телефон рақамингиз билан киринг", name: "Исмингиз", continue: "Давом этиш", telegramLogin: "Telegram орқали кириш", telegramOnly: "Telegram орқали кириш учун иловани Telegram ичида очинг.",
       adminAdd: "Маҳсулот қўшиш", adminEdit: "Маҳсулотни таҳрирлаш", adminProductName: "Маҳсулот номи", category: "Бўлим", chooseImage: "Расм танлаш (файлдан)", adminDescription: "Изоҳ (ҳид ноталари)", adminVolumes: "Мавжуд ҳажмлар ва нархлар (сўм):",
       stockMarked: "Қолмади деб белгиланди", stockRestored: "Сотувга қайтарилди", deleted: "Маҳсулот ўчирилди", soldOut: "Ҳозирча бу атир қолмади", sixSelected: "6 та атир танланди", chooseSix: "6 та атир танланг (5+1)", setAdded: "Набор саватга қўшилди!", imageDeleted: "Расм ўчирилди", priceRequired: "Камида 1 та ҳажм ва нарх киритинг", productUpdated: "Маҳсулот янгиланди", productAdded: "Янги маҳсулот қўшилди", cartAdded: "Саватга қўшилди", cartEmpty: "Сават бўш", locationFinding: "Жойлашув аниқланмоқда...", locationUnsupported: "Браузер геолокацияни қўлламайди", locationDenied: "Жойлашувга рухсат берилмади", locationFound: "Манзил аниқланди: {lat}, {lng}", assistantError: "Жавоб олишда хатолик юз берди.", assistantConnectionError: "Сервер билан боғланишда хатолик юз берди.", profileSaved: "Профил сақланди", adminsOnly: "Фақат админлар учун!",
@@ -1707,7 +1946,9 @@
   const applyTranslations = () => {
     const t = I18N[state.lang] || I18N["O'zbekcha"];
     const set = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
-    document.documentElement.lang = state.lang === "Русский" ? "ru" : state.lang === "English" ? "en" : "uz";
+    document.documentElement.lang = state.lang === "Русский" ? "ru" : state.lang === "English" ? "en" : state.lang === "Кириллча" ? "uz-Cyrl" : "uz";
+    const languageSelect = document.getElementById("header-language");
+    if (languageSelect) languageSelect.value = state.lang;
     set("btn-splash-start", t.start);
     set("btn-telegram-login", t.telegramLogin);
     const search = document.getElementById("home-search");
@@ -1719,18 +1960,28 @@
     const loginName = document.getElementById("login-name");
     if (loginName) loginName.placeholder = t.name;
     const houseNumber = document.getElementById("order-house-number");
-    if (houseNumber) houseNumber.placeholder = tr("houseNumber", "Uy yoki xonadon raqami");
+    if (houseNumber) houseNumber.placeholder = checkoutCopy().house;
+    const addressInput = document.getElementById("order-address-details");
+    if (addressInput) addressInput.placeholder = checkoutCopy().address;
     const savedAddressOption = document.querySelector("#saved-address-select option:first-child");
     if (savedAddressOption) savedAddressOption.textContent = tr("savedAddressChoose", "Saqlangan manzilni tanlang");
     const loginSubmit = document.querySelector("#login-form button[type='submit']");
     if (loginSubmit) loginSubmit.textContent = t.continue;
-    const pop = document.querySelector("#screen-home .section-title");
+    const pop = document.getElementById("home-popular-title");
     if (pop) pop.textContent = t.popular;
     const banner = document.querySelector(".hero-banner");
     if (banner) {
-      banner.querySelector(".hero-banner-title").textContent = t.bannerTitle;
-      banner.querySelector(".hero-banner-sub").textContent = t.bannerSubtitle;
-      banner.querySelector(".hero-banner-link").textContent = t.bannerAction;
+      banner.querySelector(".hero-banner-title").textContent = ({
+        "O'zbekcha": "Attarlar nabori", "Кириллча": "Аттарлар набори", Русский: "Набор ароматов", English: "Perfume set",
+      })[state.lang];
+      banner.querySelector(".hero-banner-sub").textContent = ({
+        "O'zbekcha": "O'zingiz yoqtirgan iforlarni tanlang", "Кириллча": "Ўзингиз ёқтирган ифорларни танланг", Русский: "Выберите любимые ароматы", English: "Choose the fragrances you love",
+      })[state.lang];
+      banner.querySelector(".hero-bundle-summary").textContent = ({
+        "O'zbekcha": "5 ta 10 ml + 6-chisi bepul", "Кириллча": "5 та 10 мл + 6-чиси бепул", Русский: "5 ароматов по 10 мл + 6-й бесплатно", English: "5 × 10 ml + the 6th is free",
+      })[state.lang];
+      set("btn-open-nabor", t.bannerAction.replace(" →", ""));
+      set("hero-catalog-cta", ({ "O'zbekcha": "Katalogni ko'rish", "Кириллча": "Каталогни кўриш", Русский: "Открыть каталог", English: "Browse catalog" })[state.lang]);
     }
     set("btn-see-all-popular", t.all);
     const categoryLabels = [t.allCategory, t.men, t.women];
@@ -1748,18 +1999,39 @@
     const priceLabel = document.querySelector("#screen-product .price-label");
     if (priceLabel) priceLabel.textContent = t.price;
     set("btn-add-to-cart", t.addCart);
-    set("btn-go-checkout", t.checkout);
+    set("btn-go-checkout", checkoutCopy().startOrder);
     set("btn-submit-order", state.pendingClickPayment
       ? (state.pendingClickPayment.submitted ? paymentCopy().submitted : paymentCopy().confirm)
-      : t.sendOrder);
+      : checkoutCopy().confirm);
+    set("checkout-summary-title", checkoutCopy().summary);
+    set("checkout-subtotal-label", checkoutCopy().products);
+    set("checkout-delivery-label", checkoutCopy().delivery);
+    set("checkout-total-label", t.total);
+    set("checkout-sticky-label", t.total);
+    set("checkout-customer-title", checkoutCopy().customer);
+    set("checkout-name-label", checkoutCopy().name);
+    set("checkout-phone-label", checkoutCopy().phone);
+    set("checkout-delivery-title", checkoutCopy().delivery);
+    set("checkout-address-label", checkoutCopy().address);
+    set("checkout-house-label", checkoutCopy().house);
+    set("checkout-note-label", checkoutCopy().note);
+    set("checkout-payment-title", checkoutCopy().payment);
+    set("payment-label-receipt", checkoutCopy().receipt);
+    set("payment-label-telegram", checkoutCopy().telegram);
+    set("payment-label-click", checkoutCopy().click);
+    set("checkout-success-title", checkoutCopy().successTitle);
+    set("checkout-success-message", checkoutCopy().successMessage);
+    set("checkout-order-reference-label", checkoutCopy().orderNumber);
+    set("btn-checkout-home", checkoutCopy().home);
     set("click-invoice-label", tr("invoiceLabel", "Click invoice raqami"));
     set("btn-copy-click-invoice", tr("copyInvoice", "Nusxalash"));
     set("click-card-label", tr("cardLabel", "Click karta raqami"));
     set("btn-copy-click-card", tr("copyCard", "Nusxalash"));
-    set("btn-delivery-location", t.sendLoc);
+    set("btn-delivery-location", checkoutCopy().locationAction);
+    set("btn-delivery-pickup", checkoutCopy().pickupAction);
     const checkoutStatus = document.getElementById("checkout-address-status");
     const note = document.getElementById("order-note");
-    if (note) note.placeholder = t.note;
+    if (note) note.placeholder = checkoutCopy().note;
     const aiInput = document.getElementById("ai-input");
     if (aiInput) aiInput.placeholder = t.aiPlaceholder;
     const aiGreeting = document.querySelector("#ai-messages .ai-msg.bot");
@@ -1801,7 +2073,14 @@
       const label = document.querySelector(`#${id} span`);
       if (label) label.textContent = profileLabels[index];
     });
-    set("theme-menu-label", `${t.theme}: ${state.theme === "dark" ? t.themeDark : t.themeLight}`);
+    const themeLabels = {
+      "O'zbekcha": ["Kun", "Tun", "Avto"], "Кириллча": ["Кун", "Тун", "Авто"], Русский: ["День", "Ночь", "Авто"], English: ["Day", "Night", "Auto"],
+    }[state.lang];
+    document.querySelectorAll("[data-theme-mode]").forEach((button, index) => { button.textContent = themeLabels[index]; });
+    set("theme-setting-title", t.theme);
+    set("btn-continue-shopping", ({ "O'zbekcha": "Yana atir tanlash", "Кириллча": "Яна атир танлаш", Русский: "Выбрать ещё аромат", English: "Continue browsing" })[state.lang]);
+    set("btn-clear-cart", ({ "O'zbekcha": "Savatni tozalash", "Кириллча": "Саватни тозалаш", Русский: "Очистить корзину", English: "Clear cart" })[state.lang]);
+    set("btn-product-order", ({ "O'zbekcha": "Buyurtma berish", "Кириллча": "Буюртма бериш", Русский: "Заказать", English: "Order now" })[state.lang]);
     const adminLabel = document.querySelector("#menu-admin-panel span");
     if (adminLabel) adminLabel.textContent = t.admin;
     const seasonSettingLabel = document.getElementById("admin-season-label");
@@ -1820,9 +2099,9 @@
     });
   };
 
-  document.getElementById("menu-language")?.addEventListener("click", () => {
-    const langs = ["O'zbekcha", "Кириллча", "Русский", "English"];
-    state.lang = langs[(langs.indexOf(state.lang) + 1) % langs.length];
+  const setLanguage = (language) => {
+    if (!I18N[language]) return;
+    state.lang = language;
     localStorage.setItem("ma_lang", state.lang);
     applyTranslations();
     renderHome();
@@ -1833,6 +2112,13 @@
     renderProfile();
     if (state.selectedProduct) updateDetailUI();
     renderSeasonParticles();
+  };
+
+  document.getElementById("header-language")?.addEventListener("change", (event) => setLanguage(event.target.value));
+
+  document.getElementById("menu-language")?.addEventListener("click", () => {
+    const langs = ["O'zbekcha", "Кириллча", "Русский", "English"];
+    setLanguage(langs[(langs.indexOf(state.lang) + 1) % langs.length]);
     showToast(`${tr("language", "Til")}: ${state.lang}`);
   });
 
@@ -1993,17 +2279,26 @@
         state.seasonMode = data.season;
       }
       state.clickPaymentEnabled = data.click_payment_enabled === true;
+      state.telegramPaymentEnabled = data.telegram_payment_enabled === true;
       state.isAdmin = Boolean(data.isAdmin || data.is_admin);
       if (tg?.initData && data.profile?.name && data.profile?.phone) {
+        const previousUser = state.user;
+        const nameInput = document.getElementById("order-name");
+        const phoneInput = document.getElementById("order-phone");
+        const telegramName = [tg?.initDataUnsafe?.user?.first_name, tg?.initDataUnsafe?.user?.last_name].filter(Boolean).join(" ");
+        if (nameInput && (!nameInput.value || nameInput.value === previousUser.name || nameInput.value === "Mehmon" || nameInput.value === telegramName)) {
+          nameInput.value = data.profile.name;
+        }
+        if (phoneInput && (!phoneInput.value || phoneInput.value === formatUzbekPhone(previousUser.phone))) {
+          phoneInput.value = formatUzbekPhone(data.profile.phone);
+        }
         state.user = { name: data.profile.name, phone: data.profile.phone };
         localStorage.setItem("ma_user", JSON.stringify(state.user));
       }
       const adminBtn = document.getElementById("menu-admin-panel");
-      const themeBtn = document.getElementById("menu-theme-toggle");
       const seasonSetting = document.getElementById("admin-season-setting");
       const seasonSelect = document.getElementById("admin-season-select");
       if (adminBtn) adminBtn.hidden = !state.isAdmin;
-      if (themeBtn) themeBtn.hidden = !state.isAdmin;
       if (seasonSetting) seasonSetting.hidden = !state.isAdmin;
       if (seasonSelect) seasonSelect.value = state.seasonMode;
       if (state.isAdmin) {
@@ -2021,7 +2316,7 @@
   };
 
   const initialize = async () => {
-    applyTheme(state.theme);
+    setThemeMode(state.themeMode);
     applyTranslations();
     saveCart();
     renderHome();

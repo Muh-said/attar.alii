@@ -1352,7 +1352,7 @@ class MiniAppFrontendTests(unittest.TestCase):
         self.assertIn("loadAdminUsers", app_js)
         self.assertIn("/api/admin/send-view-report", app_js)
 
-    def test_click_checkout_uses_one_confirmation_button_and_delivery_only(self):
+    def test_checkout_has_delivery_pickup_payment_choices_and_success_state(self):
         from pathlib import Path
 
         webapp = Path(__file__).resolve().parents[1] / "webapp"
@@ -1364,8 +1364,14 @@ class MiniAppFrontendTests(unittest.TestCase):
         self.assertIn("restoreSubmittedClickOrder", app_js)
         self.assertIn('state.currentScreen === "screen-checkout"', app_js)
         self.assertNotIn('id="btn-check-click-payment"', index_html)
-        self.assertNotIn('id="btn-delivery-pickup"', index_html)
-        self.assertNotIn("Olib ketish tanlandi", index_html)
+        self.assertIn('id="btn-delivery-pickup"', index_html)
+        self.assertIn('value="on_receipt"', index_html)
+        self.assertIn('value="telegram"', index_html)
+        self.assertIn('value="click"', index_html)
+        self.assertIn('id="checkout-bottom-bar"', index_html)
+        self.assertIn('id="checkout-success"', index_html)
+        self.assertIn('id="order-name"', index_html)
+        self.assertIn('id="order-phone"', index_html)
 
     def test_delivery_house_saved_addresses_and_auto_seasons_are_wired(self):
         from pathlib import Path
