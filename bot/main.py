@@ -31,15 +31,20 @@ from aiogram.types import KeyboardButton, ReplyKeyboardMarkup
 ROOT = Path(__file__).resolve().parents[1]
 load_dotenv(ROOT / ".env")
 
-from bot.keyboards import main_menu_keyboard
+from bot.keyboards import main_menu_keyboard, start_inline_keyboard
 from bot.greetings import build_greeting_message
+from bot.languages import normalize_language
 from bot.catalog import PRODUCTS
 from bot.channel_products import parse_channel_product
 from bot.business_hours import closed_message
 from bot.business_features import router as business_features_router
 from bot.customer_features import router as customer_features_router
 from bot.google_sheets import record_order_sales, retry_pending_order_reports, sync_order_reports
-from bot.notifications import notify_admin, parse_admin_chat_ids
+from bot.notifications import (
+    format_customer_order_confirmation,
+    notify_admin,
+    parse_admin_chat_ids,
+)
 from bot.orders import InvalidOrder, Order, OrderLine, build_order, format_delivery_address, format_price
 from bot.click_payments import ClickPaymentError, click_merchant_config, create_invoice
 
@@ -309,9 +314,10 @@ async def show_menu(message: Message, state: FSMContext, database_path: Path) ->
     customer = message.from_user
     if customer is None:
         return
+    logger.info("Received /start from Telegram user %s", customer.id)
     profile = get_customer_by_telegram(database_path, customer.id)
-    language = str(profile.get("language", "uz")) if profile else (
-        "ru" if customer.language_code == "ru" else "uz"
+    language = normalize_language(
+        profile.get("language") if profile else customer.language_code
     )
     greeting = build_greeting_message(
         str(profile.get("name") or customer.first_name or "") if profile else customer.first_name or "",
@@ -322,48 +328,77 @@ async def show_menu(message: Message, state: FSMContext, database_path: Path) ->
     if profile is None or not str(profile.get("phone") or "").strip():
         await state.set_state(RegistrationState.contact)
         await message.answer(
-            greeting + "\n\n" + (
-                "Поделитесь номером телефона для регистрации."
-                if language == "ru"
-                else "Ro'yxatdan o'tish uchun telefon raqamingizni ulashing."
-            ),
+            greeting,
+            reply_markup=start_inline_keyboard(WEBAPP_URL, language),
+            parse_mode="HTML",
+        )
+        registration_prompts = {
+            "uz": ("Ro'yxatdan o'tish uchun telefon raqamingizni ulashing.", "📱 Raqamni ulashish"),
+            "uz-Cyrl": ("Рўйхатдан ўтиш учун телефон рақамингизни улашинг.", "📱 Рақамни улашиш"),
+            "ru": ("Поделитесь номером телефона для регистрации.", "📱 Поделиться номером"),
+            "en": ("Share your phone number to register.", "📱 Share phone number"),
+        }
+        prompt, contact_label = registration_prompts.get(language, registration_prompts["uz"])
+        await message.answer(
+            prompt,
             reply_markup=ReplyKeyboardMarkup(
-                keyboard=[[KeyboardButton(text="📱 Raqamni ulashish", request_contact=True)]],
+                keyboard=[[KeyboardButton(text=contact_label, request_contact=True)]],
                 resize_keyboard=True,
                 one_time_keyboard=True,
             ),
-            parse_mode="HTML",
         )
         return
     if not str(profile.get("name") or "").strip():
         await state.set_state(RegistrationState.name)
         await message.answer(
-            greeting + "\n\n" + (
-                "Введите имя (1–100 символов)."
-                if language == "ru"
-                else "Ismingizni yuboring (1-100 belgi)."
-            ),
+            greeting,
+            reply_markup=start_inline_keyboard(WEBAPP_URL, language),
             parse_mode="HTML",
+        )
+        name_prompts = {
+            "uz": "Ismingizni yuboring (1-100 belgi).",
+            "uz-Cyrl": "Исмингизни юборинг (1-100 белги).",
+            "ru": "Введите имя (1-100 символов).",
+            "en": "Enter your name (1-100 characters).",
+        }
+        await message.answer(
+            name_prompts.get(language, name_prompts["uz"]),
         )
         return
     if courier:
         await state.clear()
-        await message.answer(
-            greeting,
-            reply_markup=main_menu_keyboard(
-                WEBAPP_URL,
-                is_admin=admin,
-                is_courier=True,
-                language=language,
-            ),
-            parse_mode="HTML",
-        )
+        await _send_customer_menu(message, greeting, language, admin, True)
         return
     await state.clear()
+    await _send_customer_menu(message, greeting, language, admin, courier)
+
+
+async def _send_customer_menu(
+    message: Message,
+    greeting: str,
+    language: str,
+    is_admin_user: bool,
+    is_courier_user: bool,
+) -> None:
+    menu_prompts = {
+        "uz": "Quyidagi tugmalardan foydalaning.",
+        "uz-Cyrl": "Қуйидаги тугмалардан фойдаланинг.",
+        "ru": "Выберите нужный раздел в меню ниже.",
+        "en": "Choose an option from the menu below.",
+    }
     await message.answer(
         greeting,
-        reply_markup=main_menu_keyboard(WEBAPP_URL, is_admin=admin, is_courier=courier, language=language),
+        reply_markup=start_inline_keyboard(WEBAPP_URL, language),
         parse_mode="HTML",
+    )
+    await message.answer(
+        menu_prompts.get(language, menu_prompts["uz"]),
+        reply_markup=main_menu_keyboard(
+            WEBAPP_URL,
+            is_admin=is_admin_user,
+            is_courier=is_courier_user,
+            language=language,
+        ),
     )
 
 
@@ -391,25 +426,29 @@ async def receive_registration_contact(
         await message.answer(str(exc))
         return
     profile = link_customer_phone(database_path, customer.id, phone)
-    if not profile.get("name") and customer.language_code == "ru":
-        set_customer_language(database_path, customer.id, "ru")
-        profile["language"] = "ru"
-    language = str(profile.get("language", "uz"))
+    telegram_language = normalize_language(customer.language_code)
+    if not profile.get("name") and telegram_language in {"uz-Cyrl", "ru", "en"}:
+        set_customer_language(database_path, customer.id, telegram_language)
+        profile["language"] = telegram_language
+    language = normalize_language(profile.get("language"))
     if profile["name"]:
         await state.clear()
-        await message.answer(
+        await _send_customer_menu(
+            message,
             build_greeting_message(str(profile["name"]), language),
-            reply_markup=main_menu_keyboard(
-                WEBAPP_URL,
-                is_admin=is_admin(database_path, customer.id),
-                is_courier=is_courier(database_path, customer.id),
-                language=language,
-            ),
-            parse_mode="HTML",
+            language,
+            is_admin(database_path, customer.id),
+            is_courier(database_path, customer.id),
         )
     else:
         await state.set_state(RegistrationState.name)
-        await message.answer("Введите имя (1–100 символов)." if language == "ru" else "Ismingizni yuboring (1-100 belgi).")
+        prompts = {
+            "uz": "Ismingizni yuboring (1-100 belgi).",
+            "uz-Cyrl": "Исмингизни юборинг (1-100 белги).",
+            "ru": "Введите имя (1-100 символов).",
+            "en": "Enter your name (1-100 characters).",
+        }
+        await message.answer(prompts.get(language, prompts["uz"]))
 
 
 @router.message(RegistrationState.name, F.text)
@@ -420,22 +459,27 @@ async def receive_registration_name(
     name = (message.text or "").strip()
     if customer is None:
         return
+    profile = get_customer_by_telegram(database_path, customer.id)
+    language = normalize_language(profile.get("language") if profile else "uz")
     if not name or len(name) > 100:
-        await message.answer("Ism 1 dan 100 belgigacha bo'lishi kerak. Qayta kiriting.")
+        errors = {
+            "uz": "Ism 1 dan 100 belgigacha bo'lishi kerak. Qayta kiriting.",
+            "uz-Cyrl": "Исм 1 дан 100 белгича бўлиши керак. Қайта киритинг.",
+            "ru": "Имя должно содержать от 1 до 100 символов. Повторите ввод.",
+            "en": "Name must be 1-100 characters. Please try again.",
+        }
+        await message.answer(errors.get(language, errors["uz"]))
         return
     set_customer_name(database_path, customer.id, name)
     profile = get_customer_by_telegram(database_path, customer.id)
-    language = str(profile.get("language", "uz")) if profile else "uz"
+    language = normalize_language(profile.get("language") if profile else "uz")
     await state.clear()
-    await message.answer(
+    await _send_customer_menu(
+        message,
         build_greeting_message(name, language),
-        reply_markup=main_menu_keyboard(
-            WEBAPP_URL,
-            is_admin=is_admin(database_path, customer.id),
-            is_courier=is_courier(database_path, customer.id),
-            language=language,
-        ),
-        parse_mode="HTML",
+        language,
+        is_admin(database_path, customer.id),
+        is_courier(database_path, customer.id),
     )
 
 
@@ -445,6 +489,23 @@ async def show_telegram_id(message: Message) -> None:
     if customer is None:
         return
     await message.answer(f"Telegram ID raqamingiz: {customer.id}")
+
+
+@router.message(F.text.in_({
+    "📞 Aloqa / Yordam", "📞 Алоқа / Ёрдам",
+    "📞 Контакты / Помощь", "📞 Contact / Help",
+}))
+async def show_support_contact(message: Message, database_path: Path) -> None:
+    customer = message.from_user
+    profile = get_customer_by_telegram(database_path, customer.id) if customer else None
+    language = normalize_language(profile.get("language") if profile else "uz")
+    responses = {
+        "uz": "Buyurtma va savollar bo'yicha: +998 93 199 59 10",
+        "uz-Cyrl": "Буюртма ва саволлар бўйича: +998 93 199 59 10",
+        "ru": "Заказы и вопросы: +998 93 199 59 10",
+        "en": "For orders and support: +998 93 199 59 10",
+    }
+    await message.answer(responses.get(language, responses["uz"]))
 
 
 async def save_and_notify_order(
@@ -606,46 +667,72 @@ async def receive_order(message: Message, bot: Bot) -> None:
             raise InvalidOrder("Yetkazib berish uchun xaritada joylashuvingizni yuboring.")
         if order.payment_method == "telegram" and payment_config() is None:
             raise InvalidOrder("Telegram to'lovi hozircha sozlanmagan.")
-    except (json.JSONDecodeError, InvalidOrder) as exc:
+    except InvalidOrder as exc:
         await message.answer(str(exc) or "Buyurtmani tekshirib qayta yuboring.")
         return
-    order_id = save_order(
-        order,
-        customer.id,
-        customer.username or "",
-        DATABASE_PATH,
-        user_id=cast(int, profile["id"]),
-        idempotency_key=idempotency_key,
-    )
-    if order.lat is not None and order.lng is not None:
-        add_saved_address(
+    except json.JSONDecodeError:
+        await message.answer("Buyurtma ma'lumotlari noto'g'ri. Iltimos, qayta yuboring.")
+        return
+    except Exception:
+        logger.exception("web_app_data order validation failed for Telegram user %s", customer.id)
+        await message.answer("Buyurtma ma'lumotlarini tekshirib, qayta urinib ko'ring.")
+        return
+    try:
+        order_id = save_order(
+            order,
+            customer.id,
+            customer.username or "",
             DATABASE_PATH,
-            cast(int, profile["id"]),
-            order.lat,
-            order.lng,
-            saved_address_label(order.address),
+            user_id=cast(int, profile["id"]),
+            idempotency_key=idempotency_key,
         )
+    except Exception:
+        logger.exception("web_app_data order could not be saved for Telegram user %s", customer.id)
+        await message.answer("Buyurtmani saqlab bo'lmadi. Iltimos, qayta urinib ko'ring.")
+        return
+    logger.info("Received web_app_data order from Telegram user %s", customer.id)
+    if order.lat is not None and order.lng is not None:
+        try:
+            add_saved_address(
+                DATABASE_PATH,
+                cast(int, profile["id"]),
+                order.lat,
+                order.lng,
+                saved_address_label(order.address),
+            )
+        except Exception:
+            logger.exception("Order address could not be saved (#%s)", order_id)
     schedule_post_order_tasks(order, customer.id, order.customer_name)
-    admin_notified = await notify_admin_reliably(
-        bot, ADMIN_CHAT_ID, order_id, order, customer.id, customer.username or ""
-    )
+    try:
+        admin_notified = await notify_admin_reliably(
+            bot, ADMIN_CHAT_ID, order_id, order, customer.id, customer.username or ""
+        )
+    except Exception:
+        logger.exception("Admin notification failed for web_app_data order #%s", order_id)
+        admin_notified = False
     if order.payment_method == "telegram":
         try:
             await send_order_invoice(bot, DATABASE_PATH, order_id, customer.id, order.total)
         except Exception:
             logger.exception("Telegram invoice yuborilmadi (#%s)", order_id)
 
+    language = normalize_language(profile.get("language"))
     if admin_notified:
+        stored_order = get_delivery_order(DATABASE_PATH, order_id)
         response = (
-            f"Buyurtmangiz qabul qilindi! Raqami: #{order_id}. "
-            f"Jami: {format_price(order.total)} so'm. Tez orada siz bilan bog'lanamiz."
+            format_customer_order_confirmation(order_id, stored_order, language)
+            if stored_order is not None
+            else f"Buyurtmangiz qabul qilindi! Raqami: #{order_id}. Jami: {format_price(order.total)} so'm."
         )
     else:
-        response = (
-            f"Buyurtma #{order_id} saqlandi, ammo admin'ga xabar yetkazilmadi. "
-            "Iltimos, do'kon bilan boshqa usulda bog'laning."
-        )
-    await message.answer(response)
+        failures = {
+            "uz": f"Buyurtma #{order_id} saqlandi, ammo do'konga xabar yetmadi. Iltimos, +998 93 199 59 10 raqamiga murojaat qiling.",
+            "uz-Cyrl": f"Буюртма #{order_id} сақланди, аммо дўконга хабар етмади. +998 93 199 59 10 рақамига мурожаат қилинг.",
+            "ru": f"Заказ #{order_id} сохранён, но магазин не получил уведомление. Позвоните: +998 93 199 59 10.",
+            "en": f"Order #{order_id} was saved, but the store was not notified. Please call +998 93 199 59 10.",
+        }
+        response = failures.get(language, failures["uz"])
+    await message.answer(response, parse_mode="HTML" if admin_notified else None)
 
 
 async def health(request: web.Request) -> web.Response:
@@ -1116,7 +1203,7 @@ async def api_customer_language(request: web.Request) -> web.Response:
     except (json.JSONDecodeError, web.HTTPBadRequest):
         return web.json_response({"ok": False, "error": "Invalid language."}, status=400)
     language = payload.get("language") if isinstance(payload, dict) else None
-    if language not in {"uz", "ru", "en", "zh"}:
+    if language not in {"uz", "uz-Cyrl", "ru", "en", "zh"}:
         return web.json_response({"ok": False, "error": "Unsupported language."}, status=400)
     if not set_customer_language(DATABASE_PATH, telegram_id, language):
         return web.json_response({"ok": False, "error": "Language could not be saved."}, status=409)
@@ -1477,6 +1564,7 @@ async def index(request: web.Request) -> web.FileResponse:
 
 async def api_create_order(request: web.Request) -> web.Response:
     bot = request.app["bot"]
+    telegram_user: dict[str, Any] | None = None
     try:
         raw_payload = await request.json()
         if not isinstance(raw_payload, dict):
@@ -1490,6 +1578,10 @@ async def api_create_order(request: web.Request) -> web.Response:
         init_data = request.headers.get("X-Telegram-Init-Data", "")
         if init_data:
             telegram_user = validate_telegram_init_data(init_data)
+            logger.info(
+                "Mini App checkout received from Telegram user %s",
+                telegram_user.get("id"),
+            )
             order_id, total, admin_status, invoice_sent = await save_and_notify_order(
                 bot, payload, telegram_user
             )
@@ -1525,6 +1617,32 @@ async def api_create_order(request: web.Request) -> web.Response:
                 },
                 status=503,
             )
+        if telegram_user is not None:
+            telegram_id = telegram_user.get("id")
+            try:
+                stored_order = get_delivery_order(DATABASE_PATH, order_id)
+                profile = (
+                    get_customer_by_telegram(DATABASE_PATH, telegram_id)
+                    if isinstance(telegram_id, int) and not isinstance(telegram_id, bool)
+                    else None
+                )
+                if stored_order is not None and isinstance(telegram_id, int) and not isinstance(telegram_id, bool):
+                    language = normalize_language(
+                        profile.get("language") if profile else telegram_user.get("language_code")
+                    )
+                    await bot.send_message(
+                        telegram_id,
+                        format_customer_order_confirmation(order_id, stored_order, language),
+                        parse_mode="HTML",
+                        disable_web_page_preview=True,
+                    )
+                    logger.info(
+                        "Mini App order #%s confirmation sent to Telegram user %s",
+                        order_id,
+                        telegram_id,
+                    )
+            except Exception:
+                logger.exception("Telegram order confirmation could not be sent (#%s)", order_id)
         return web.json_response(
             {
                 "ok": True,
@@ -1698,6 +1816,7 @@ async def admin_review_click_order(callback: Any, bot: Bot, database_path: Path)
         )
         customer_messages = {
             "uz": "To'lovingiz tasdiqlandi, mahsulotingiz yo'lga chiqdi.",
+            "uz-Cyrl": "Тўловингиз тасдиқланди, маҳсулотингиз йўлга чиқди.",
             "ru": "Оплата подтверждена, ваш товар отправлен.",
             "en": "Your payment is confirmed and your order is on its way.",
             "zh": "付款已确认，您的商品已发出。",
@@ -1705,6 +1824,7 @@ async def admin_review_click_order(callback: Any, bot: Bot, database_path: Path)
     else:
         customer_messages = {
             "uz": "To'lov tasdiqlanmadi, buyurtmangiz qabul qilinmadi.",
+            "uz-Cyrl": "Тўлов тасдиқланмади, буюртмангиз қабул қилинмади.",
             "ru": "Оплата не подтверждена, ваш заказ не принят.",
             "en": "Your payment was not confirmed, so the order was not accepted.",
             "zh": "付款未确认，订单未被接受。",
@@ -1712,7 +1832,7 @@ async def admin_review_click_order(callback: Any, bot: Bot, database_path: Path)
     if telegram_id > 0:
         try:
             profile = get_customer_by_telegram(database_path, telegram_id)
-            language = str(profile.get("language", "uz")).split("-", 1)[0] if profile else "uz"
+            language = normalize_language(profile.get("language") if profile else "uz")
             customer_message = customer_messages.get(language, customer_messages["uz"])
             await bot.send_message(telegram_id, f"#{order_id}: {customer_message}")
         except Exception:
@@ -1740,6 +1860,7 @@ async def main() -> None:
         logger.warning("ADMIN_CHAT_ID is empty; order notifications are disabled.")
     elif not parse_admin_chat_ids(ADMIN_CHAT_ID):
         logger.error("ADMIN_CHAT_ID contains no valid numeric chat IDs.")
+    logger.info("Starting Attar Alii Telegram bot")
     if os.getenv("SHEET_ID", "").strip() and not (
         os.getenv("GOOGLE_SERVICE_ACCOUNT_JSON", "").strip()
         or os.getenv("GOOGLE_APPLICATION_CREDENTIALS", "").strip()

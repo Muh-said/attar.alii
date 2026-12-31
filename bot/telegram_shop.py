@@ -73,6 +73,8 @@ class CheckoutState(StatesGroup):
 @router.message(StateFilter(None), Command("menu"))
 @router.message(StateFilter(None), F.text == "🛒 Botda buyurtma")
 @router.message(StateFilter(None), F.text == "🛒 Заказать в боте")
+@router.message(StateFilter(None), F.text == "🛒 Ботда буюртма")
+@router.message(StateFilter(None), F.text == "🛒 Order in bot")
 async def open_product_menu(message: Message, database_path: Path) -> None:
     customer = message.from_user
     if customer is None:

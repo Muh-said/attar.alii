@@ -23,6 +23,7 @@ from bot.order_store import (
     set_product_availability,
     update_product,
 )
+from bot.languages import normalize_language
 from bot.orders import format_price
 
 router = Router()
@@ -52,7 +53,21 @@ EDIT_FIELDS = {
 
 
 def _status_label(status: str, language: str) -> str:
-    labels = STATUS_LABELS_RU if language == "ru" else STATUS_LABELS
+    language = normalize_language(language)
+    labels = {
+        "uz": STATUS_LABELS,
+        "uz-Cyrl": {
+            "new": "Янги", "confirmed": "Қабул қилинди", "preparing": "Тайёрланмоқда",
+            "ready": "Тайёр", "on_the_way": "Йўлда", "delivered": "Етказилди",
+            "cancelled": "Бекор қилинди",
+        },
+        "ru": STATUS_LABELS_RU,
+        "en": {
+            "new": "New", "confirmed": "Confirmed", "preparing": "Preparing",
+            "ready": "Ready", "on_the_way": "On the way", "delivered": "Delivered",
+            "cancelled": "Cancelled",
+        },
+    }.get(language, STATUS_LABELS)
     return labels.get(status, status)
 
 
@@ -172,7 +187,9 @@ def _product_picker(products: dict[str, dict[str, Any]], action: str, page: int)
 
 
 @router.message(F.text == "📦 Buyurtmalarim")
+@router.message(F.text == "📦 Буюртмаларим")
 @router.message(F.text == "📦 Мои заказы")
+@router.message(F.text == "📦 My orders")
 async def show_order_history(message: Message, database_path: Path) -> None:
     customer = message.from_user
     if customer is None:
@@ -181,18 +198,26 @@ async def show_order_history(message: Message, database_path: Path) -> None:
     if profile is None:
         await message.answer("Avval /start orqali ro'yxatdan o'ting.")
         return
-    russian = profile.get("language") == "ru"
+    language = normalize_language(profile.get("language"))
     orders = list_customer_orders(database_path, cast(int, profile["id"]))
     if not orders:
-        await message.answer("Пока заказов нет." if russian else "Hozircha buyurtmalaringiz yo'q.")
+        empty_copy = {
+            "uz": "Hozircha buyurtmalaringiz yo'q.",
+            "uz-Cyrl": "Ҳозирча буюртмаларингиз йўқ.",
+            "ru": "Пока заказов нет.",
+            "en": "You have no orders yet.",
+        }
+        await message.answer(empty_copy.get(language, empty_copy["uz"]))
         return
     rows = [[InlineKeyboardButton(
-        text=f"#{order['order_id']} · {format_price(cast(int, order['total']))} so'm · {_status_label(str(order['status']), 'ru' if russian else 'uz')}",
+        text=f"#{order['order_id']} · {format_price(cast(int, order['total']))} so'm · {_status_label(str(order['status']), language)}",
         callback_data=f"history:show:{order['order_id']}",
     )] for order in orders]
     if len(orders) == PAGE_SIZE:
-        rows.append([InlineKeyboardButton(text="Далее ➡️" if russian else "Keyingi ➡️", callback_data="history:page:1")])
-    await message.answer("📦 <b>Ваши заказы</b>" if russian else "📦 <b>Buyurtmalaringiz</b>", reply_markup=InlineKeyboardMarkup(inline_keyboard=rows), parse_mode="HTML")
+        next_labels = {"ru": "Далее ➡️", "en": "Next ➡️", "uz-Cyrl": "Кейинги ➡️"}
+        rows.append([InlineKeyboardButton(text=next_labels.get(language, "Keyingi ➡️"), callback_data="history:page:1")])
+    titles = {"uz": "📦 <b>Buyurtmalaringiz</b>", "uz-Cyrl": "📦 <b>Буюртмаларингиз</b>", "ru": "📦 <b>Ваши заказы</b>", "en": "📦 <b>Your orders</b>"}
+    await message.answer(titles.get(language, titles["uz"]), reply_markup=InlineKeyboardMarkup(inline_keyboard=rows), parse_mode="HTML")
 
 
 @router.callback_query(F.data.startswith("history:page:"))

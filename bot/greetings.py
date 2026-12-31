@@ -3,6 +3,8 @@ import os
 from datetime import datetime
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from bot.languages import normalize_language
+
 
 def greeting_period(
     now: datetime | None = None,
@@ -33,32 +35,29 @@ def build_greeting_message(
     timezone_name: str | None = None,
 ) -> str:
     period = greeting_period(now, timezone_name)
-    russian = language == "ru"
+    language = normalize_language(language)
     greetings = {
-        "morning": "Доброе утро" if russian else "Xayrli tong",
-        "day": "Добрый день" if russian else "Xayrli kun",
-        "night": "Доброй ночи" if russian else "Xayrli kech",
+        "uz": {"morning": "Xayrli tong", "day": "Xayrli kun", "night": "Xayrli kech"},
+        "uz-Cyrl": {"morning": "Хайрли тонг", "day": "Хайрли кун", "night": "Хайрли кеч"},
+        "ru": {"morning": "Доброе утро", "day": "Добрый день", "night": "Доброй ночи"},
+        "en": {"morning": "Good morning", "day": "Good afternoon", "night": "Good evening"},
     }
     display_name = html.escape(name.strip(), quote=False)
-    salutation = f"{greetings[period]}, {display_name}!" if display_name else f"{greetings[period]}!"
+    salutation = f"{greetings[language if language != 'zh' else 'uz'][period]}, {display_name}!" if display_name else f"{greetings[language if language != 'zh' else 'uz'][period]}!"
 
-    if russian:
-        return (
-            f"🌿 <b>{salutation}</b>\n"
-            "Добро пожаловать в Attar Alii. Выберите свой аромат в меню.\n\n"
-            "<b>Подписывайтесь на нас:</b>\n"
-            '📲 Telegram: <a href="https://t.me/Attar_sh_uz">t.me/Attar_sh_uz</a>\n'
-            '📸 Instagram: <a href="https://www.instagram.com/attar_alii_uz/">@attar_alii_uz</a>\n\n'
-            "<b>Заказы и вопросы:</b>\n"
-            "📞 <code>+998 93 199 59 10</code>"
-        )
-
+    copy = {
+        "uz": ("Attar Alii'ga xush kelibsiz. O'zingizga mos iforni tanlang.", "Bizni kuzating:", "Buyurtma va savollar:"),
+        "uz-Cyrl": ("Attar Alii'га хуш келибсиз. Ўзингизга мос ифорни танланг.", "Бизни кузатинг:", "Буюртма ва саволлар:"),
+        "ru": ("Добро пожаловать в Attar Alii. Выберите аромат, который вам близок.", "Следите за нами:", "Заказы и вопросы:"),
+        "en": ("Welcome to Attar Alii. Discover a fragrance that feels like yours.", "Follow us:", "Orders and support:"),
+    }
+    welcome, follow_label, contact_label = copy[language if language != "zh" else "uz"]
     return (
         f"🌿 <b>{salutation}</b>\n"
-        "Attar Alii'ga xush kelibsiz. O'zingizga mos iforni menyudan tanlang.\n\n"
-        "<b>Bizni kuzating:</b>\n"
+        f"{welcome}\n\n"
+        f"<b>{follow_label}</b>\n"
         '📲 Telegram: <a href="https://t.me/Attar_sh_uz">t.me/Attar_sh_uz</a>\n'
         '📸 Instagram: <a href="https://www.instagram.com/attar_alii_uz/">@attar_alii_uz</a>\n\n'
-        "<b>Buyurtma va savollar:</b>\n"
+        f"<b>{contact_label}</b>\n"
         "📞 <code>+998 93 199 59 10</code>"
     )

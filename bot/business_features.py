@@ -23,6 +23,8 @@ from bot.order_store import (
     mark_broadcast_blocked,
     set_customer_language,
 )
+from bot.keyboards import main_menu_keyboard
+from bot.languages import LANGUAGE_LABELS, normalize_language
 from bot.orders import format_price
 from bot.telegram_shop import cart_keyboard, cart_message_text, set_cart
 
@@ -37,22 +39,47 @@ class BroadcastState(StatesGroup):
 
 def _language_keyboard() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="O'zbekcha", callback_data="language:set:uz")],
-        [InlineKeyboardButton(text="Русский", callback_data="language:set:ru")],
+        [InlineKeyboardButton(text=label, callback_data=f"language:set:{language}")]
+        for language, label in LANGUAGE_LABELS.items()
     ])
 
 
-@router.message(F.text.in_({"🌐 Til / Язык", "🌐 Язык / Til"}))
+@router.message(F.text.in_({
+    "🌐 Til / Язык", "🌐 Язык / Til", "🌐 Тил / Язык",
+    "🌐 Change language",
+}))
 async def choose_language(message: Message, database_path: Path) -> None:
     customer = message.from_user
     profile = get_customer_by_telegram(database_path, customer.id) if customer else None
     if profile is None:
         await message.answer("Avval /start orqali ro'yxatdan o'ting.")
         return
-    if profile.get("language") == "ru":
-        await message.answer("Выберите язык (сейчас: Русский):", reply_markup=_language_keyboard())
-    else:
-        await message.answer("Tilni tanlang (hozirgi: O'zbekcha):", reply_markup=_language_keyboard())
+    language = normalize_language(profile.get("language"))
+    prompts = {
+        "uz": f"Tilni tanlang (hozirgi: {LANGUAGE_LABELS['uz']}):",
+        "uz-Cyrl": f"Тилни танланг (ҳозирги: {LANGUAGE_LABELS['uz-Cyrl']}):",
+        "ru": f"Выберите язык (сейчас: {LANGUAGE_LABELS['ru']}):",
+        "en": f"Choose a language (current: {LANGUAGE_LABELS['en']}):",
+    }
+    await message.answer(prompts.get(language, prompts["uz"]), reply_markup=_language_keyboard())
+
+
+@router.callback_query(F.data == "language:choose")
+async def choose_language_inline(callback: CallbackQuery, database_path: Path) -> None:
+    profile = get_customer_by_telegram(database_path, callback.from_user.id)
+    if profile is None:
+        await callback.answer("Avval /start orqali ro'yxatdan o'ting.", show_alert=True)
+        return
+    language = normalize_language(profile.get("language"))
+    prompts = {
+        "uz": "Tilni tanlang:",
+        "uz-Cyrl": "Тилни танланг:",
+        "ru": "Выберите язык:",
+        "en": "Choose a language:",
+    }
+    await callback.answer()
+    if isinstance(callback.message, Message):
+        await callback.message.answer(prompts.get(language, prompts["uz"]), reply_markup=_language_keyboard())
 
 
 @router.callback_query(F.data.startswith("language:set:"))
@@ -62,14 +89,31 @@ async def save_language(callback: CallbackQuery, database_path: Path) -> None:
     if profile is None or not set_customer_language(database_path, callback.from_user.id, language):
         await callback.answer("Til sozlamasi saqlanmadi.", show_alert=True)
         return
-    await callback.answer("Язык сохранён." if language == "ru" else "Til saqlandi.")
+    language = normalize_language(language)
+    saved_messages = {
+        "uz": ("Til saqlandi.", "Interfeys tili saqlandi."),
+        "uz-Cyrl": ("Тил сақланди.", "Интерфейс тили сақланди."),
+        "ru": ("Язык сохранён.", "Язык интерфейса сохранён."),
+        "en": ("Language saved.", "Interface language saved."),
+    }
+    saved, confirmation = saved_messages.get(language, saved_messages["uz"])
+    await callback.answer(saved)
     if isinstance(callback.message, Message):
-        await callback.message.edit_text(
-            "Язык интерфейса сохранён." if language == "ru" else "Interfeys tili saqlandi."
+        await callback.message.edit_text(confirmation)
+        menu_copy = {
+            "uz": "Quyidagi tugmalardan foydalaning.",
+            "uz-Cyrl": "Қуйидаги тугмалардан фойдаланинг.",
+            "ru": "Выберите нужный раздел в меню ниже.",
+            "en": "Choose an option from the menu below.",
+        }
+        await callback.message.answer(
+            menu_copy.get(language, menu_copy["uz"]),
+            reply_markup=main_menu_keyboard("", language=language),
         )
 
 
 @router.message(F.text.in_({"🔁 Oxirgi buyurtma", "🔁 Повторить заказ"}))
+@router.message(F.text.in_({"🔁 Охирги буюртма", "🔁 Repeat last order"}))
 async def repeat_last_order(message: Message, database_path: Path) -> None:
     customer = message.from_user
     profile = get_customer_by_telegram(database_path, customer.id) if customer else None

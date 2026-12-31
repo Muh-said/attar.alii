@@ -506,7 +506,7 @@ def register_customer_from_webapp(
 
 
 def set_customer_language(database_path: Path, telegram_id: int, language: str) -> bool:
-    if language not in {"uz", "ru"}:
+    if language not in {"uz", "uz-Cyrl", "ru", "en", "zh"}:
         return False
     with closing(sqlite3.connect(database_path)) as connection, connection:
         ensure_schema(connection)

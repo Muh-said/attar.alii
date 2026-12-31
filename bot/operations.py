@@ -41,6 +41,12 @@ CUSTOMER_STATUS_MESSAGES = {
         "on_the_way": "Kuryerimiz yo'lga chiqdi.", "delivered": "Buyurtmangiz yetkazildi.",
         "cancelled": "Buyurtmangiz bekor qilindi.",
     },
+    "uz-Cyrl": {
+        "confirmed": "Буюртмангиз қабул қилинди.",
+        "handed_to_courier": "Буюртмангиз тайёрланмоқда ва курьеримизга топширилмоқда.",
+        "on_the_way": "Курьеримиз йўлга чиқди.", "delivered": "Буюртмангиз етказилди.",
+        "cancelled": "Буюртмангиз бекор қилинди.",
+    },
     "ru": {
         "confirmed": "Ваш заказ принят.",
         "handed_to_courier": "Ваш заказ готовится и передаётся нашему курьеру.",

@@ -1,5 +1,8 @@
+import html
+import json
 import logging
 from pathlib import Path
+from typing import Any
 
 from aiogram import Bot
 from aiogram.types import (
@@ -10,10 +13,149 @@ from aiogram.types import (
 
 from bot.order_store import format_order
 from bot.order_actions import admin_order_keyboard
-from bot.orders import Order
+from bot.languages import normalize_language
+from bot.orders import Order, format_price
 
 logger = logging.getLogger("attar_bot.notifications")
 WEBAPP_ROOT = Path(__file__).resolve().parents[1] / "webapp"
+
+
+def format_customer_order_confirmation(
+    order_id: str, order: dict[str, Any], language: str
+) -> str:
+    language = normalize_language(language)
+    copy = {
+        "uz": {
+            "accepted": "✅ Buyurtmangiz qabul qilindi",
+            "received": "🕓 Buyurtmangiz ro'yxatga olindi",
+            "items": "Mahsulotlar",
+            "delivery": "Yetkazib berish",
+            "pickup": "Olib ketish",
+            "free": "Bepul",
+            "payment": "To'lov",
+            "customer": "Mijoz",
+            "phone": "Telefon",
+            "address": "Manzil",
+            "note": "Izoh",
+            "total": "Jami",
+            "receipt": "Qabul qilganda",
+            "telegram": "Telegram Payments",
+            "click": "Click",
+            "pending": "Click to'lovi tasdiqlanishi kutilmoqda.",
+            "currency": "so'm",
+        },
+        "uz-Cyrl": {
+            "accepted": "✅ Буюртмангиз қабул қилинди",
+            "received": "🕓 Буюртмангиз рўйхатга олинди",
+            "items": "Маҳсулотлар",
+            "delivery": "Етказиб бериш",
+            "pickup": "Олиб кетиш",
+            "free": "Бепул",
+            "payment": "Тўлов",
+            "customer": "Мижоз",
+            "phone": "Телефон",
+            "address": "Манзил",
+            "note": "Изоҳ",
+            "total": "Жами",
+            "receipt": "Қабул қилганда",
+            "telegram": "Telegram Payments",
+            "click": "Click",
+            "pending": "Click тўлови тасдиқланиши кутилмоқда.",
+            "currency": "сўм",
+        },
+        "ru": {
+            "accepted": "✅ Ваш заказ принят",
+            "received": "🕓 Ваш заказ зарегистрирован",
+            "items": "Товары",
+            "delivery": "Доставка",
+            "pickup": "Самовывоз",
+            "free": "Бесплатно",
+            "payment": "Оплата",
+            "customer": "Покупатель",
+            "phone": "Телефон",
+            "address": "Адрес",
+            "note": "Комментарий",
+            "total": "Итого",
+            "receipt": "При получении",
+            "telegram": "Telegram Payments",
+            "click": "Click",
+            "pending": "Ожидается подтверждение оплаты Click.",
+            "currency": "сум",
+        },
+        "en": {
+            "accepted": "✅ Your order is confirmed",
+            "received": "🕓 Your order has been registered",
+            "items": "Items",
+            "delivery": "Delivery",
+            "pickup": "Pickup",
+            "free": "Free",
+            "payment": "Payment",
+            "customer": "Customer",
+            "phone": "Phone",
+            "address": "Address",
+            "note": "Note",
+            "total": "Total",
+            "receipt": "On receipt",
+            "telegram": "Telegram Payments",
+            "click": "Click",
+            "pending": "Click payment confirmation is pending.",
+            "currency": "UZS",
+        },
+    }
+    labels = copy.get(language, copy["uz"])
+    try:
+        raw_items = json.loads(str(order.get("items_json", "[]")))
+    except (TypeError, json.JSONDecodeError):
+        raw_items = []
+    item_lines = []
+    if isinstance(raw_items, list):
+        for item in raw_items:
+            if not isinstance(item, dict):
+                continue
+            try:
+                quantity = int(item.get("quantity", 0))
+                size_ml = int(item.get("size_ml", 10))
+                line_total = int(item.get("unit_price", 0)) * quantity
+            except (TypeError, ValueError):
+                continue
+            if quantity <= 0:
+                continue
+            item_lines.append(
+                f"• {html.escape(str(item.get('name', '')))} · {size_ml} ml × {quantity} = "
+                f"{format_price(line_total)} {labels['currency']}"
+            )
+    if not item_lines:
+        item_lines.append("• —")
+
+    payment_labels = {
+        "on_receipt": labels["receipt"],
+        "telegram": labels["telegram"],
+        "click": labels["click"],
+    }
+    is_delivery = order.get("fulfillment") == "delivery"
+    title = labels["received"] if order.get("payment_method") == "click" else labels["accepted"]
+    details = [
+        f"<b>{title}</b>",
+        f"№ <code>{html.escape(order_id)}</code>",
+        "",
+        f"{labels['customer']}: {html.escape(str(order.get('customer_name', '')))}",
+        f"{labels['phone']}: {html.escape(str(order.get('order_phone') or order.get('phone', '')))}",
+        f"<b>{labels['items']}:</b>",
+        *item_lines,
+        f"{labels['payment']}: {payment_labels.get(str(order.get('payment_method')), html.escape(str(order.get('payment_method', ''))))}",
+        f"{labels['delivery']}: {labels['free']}" if is_delivery else labels["pickup"],
+    ]
+    if order.get("address"):
+        details.append(f"{labels['address']}: {html.escape(str(order['address']))}")
+    if order.get("note"):
+        details.append(f"{labels['note']}: {html.escape(str(order['note']))}")
+    if order.get("payment_method") == "click":
+        details.append(labels["pending"])
+    details.extend([
+        "",
+        f"<b>{labels['total']}: {format_price(int(order.get('total', 0)))} {labels['currency']}</b>",
+    ])
+    return "\n".join(details)
 
 
 def parse_admin_chat_ids(admin_chat_ids: str) -> list[int]:

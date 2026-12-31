@@ -22,14 +22,14 @@ from bot.customer_features import _admin_menu, _parse_price_map, _product_picker
 from bot.business_hours import closed_message
 from bot.greetings import build_greeting_message, greeting_period
 from bot.geocoding import reverse_geocode
-from bot.keyboards import main_menu_keyboard
-from bot.main import InvalidInitData, api_admin_analytics, api_admin_create_product, api_admin_delete_product, api_admin_send_view_report, api_admin_update_product, api_admin_users, api_config, api_create_order, api_customer_addresses, api_new_products, api_profile, api_product_image, api_products, api_record_product_views, import_channel_product_message, import_forwarded_channel_product, normalize_phone, save_and_notify_guest_order, save_and_notify_order, show_menu, validate_telegram_init_data, version_webapp_url
+from bot.keyboards import main_menu_keyboard, start_inline_keyboard
+from bot.main import InvalidInitData, api_admin_analytics, api_admin_create_product, api_admin_delete_product, api_admin_send_view_report, api_admin_update_product, api_admin_users, api_config, api_create_order, api_customer_addresses, api_new_products, api_profile, api_product_image, api_products, api_record_product_views, import_channel_product_message, import_forwarded_channel_product, normalize_phone, receive_order, save_and_notify_guest_order, save_and_notify_order, show_menu, validate_telegram_init_data, version_webapp_url
 from bot.main import _CHAT_REQUESTS, api_chat
 from bot.main import api_admin_settings
 from bot.main import api_click_payment_confirmation
 from bot.main import api_admin_assign_order, api_admin_orders, api_customer_language, api_customer_order, api_customer_orders, api_courier_claim, api_courier_location, api_courier_orders, api_courier_status
 from bot.main import RegistrationState
-from bot.notifications import notify_admin
+from bot.notifications import format_customer_order_confirmation, notify_admin
 from bot.orders import build_order, format_delivery_address
 from bot.operations import notify_customer_order_status
 from bot.order_store import add_admin, add_saved_address, create_product, deactivate_product, get_customer_by_telegram, get_products, is_admin, link_customer_phone, list_customer_orders, list_removable_admins, remove_admin, save_order, set_customer_name, set_product_availability, upsert_channel_product
@@ -403,6 +403,15 @@ class TimeGreetingTests(unittest.TestCase):
         self.assertIn("https://www.instagram.com/attar_alii_uz/", message)
         self.assertIn("+998 93 199 59 10", message)
 
+    def test_greeting_supports_uzbek_cyrillic_and_english(self):
+        now = datetime(2026, 12, 16, 9, 0, tzinfo=ZoneInfo("Asia/Tashkent"))
+
+        cyrillic = build_greeting_message("Ali", "uz-Cyrl", now, "Asia/Tashkent")
+        english = build_greeting_message("Ali", "en", now, "Asia/Tashkent")
+
+        self.assertIn("Хайрли кун, Ali!", cyrillic)
+        self.assertIn("Welcome to Attar Alii", english)
+
 
 class AdminNotificationTests(unittest.IsolatedAsyncioTestCase):
     async def test_order_is_sent_to_each_configured_admin(self):
@@ -420,6 +429,7 @@ class AdminNotificationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([call.args[0] for call in bot.send_message.await_args_list], [9001, 9002])
         self.assertIn("Sana/vaqt:", bot.send_message.await_args.args[1])
         self.assertIn("To'lov:", bot.send_message.await_args.args[1])
+
 
     async def test_delivery_notification_includes_google_maps_link(self):
         order = build_order({
@@ -1038,6 +1048,240 @@ class WebOrderApiTests(unittest.IsolatedAsyncioTestCase):
             "admin_notified": False,
         })
 
+    async def test_successful_mini_app_order_sends_customer_confirmation(self):
+        telegram_id = 2314
+        bot = SimpleNamespace(send_message=AsyncMock())
+        request = SimpleNamespace(
+            app={"bot": bot},
+            headers={"X-Telegram-Init-Data": "signed-init-data"},
+            json=AsyncMock(return_value={"payment_method": "on_receipt"}),
+        )
+        stored_order = {
+            "items_json": json.dumps([{
+                "name": "A&B", "size_ml": 10, "quantity": 1, "unit_price": 250000,
+            }]),
+            "customer_name": "Ali",
+            "order_phone": "+998901234567",
+            "payment_method": "on_receipt",
+            "fulfillment": "pickup",
+            "address": "",
+            "note": "",
+            "total": 250000,
+        }
+
+        with patch("bot.main.validate_telegram_init_data", return_value={"id": telegram_id, "language_code": "en"}), \
+             patch("bot.main.save_and_notify_order", new=AsyncMock(return_value=("ORDER2", 250000, True, False))), \
+             patch("bot.main.get_delivery_order", return_value=stored_order), \
+             patch("bot.main.get_customer_by_telegram", return_value={"language": "en"}):
+            response = await api_create_order(request)
+
+        self.assertEqual(response.status, 200)
+        bot.send_message.assert_awaited_once()
+        self.assertEqual(bot.send_message.await_args.args[0], telegram_id)
+        self.assertIn("Your order is confirmed", bot.send_message.await_args.args[1])
+        self.assertIn("ORDER2", bot.send_message.await_args.args[1])
+        self.assertIn("Ali", bot.send_message.await_args.args[1])
+        self.assertEqual(bot.send_message.await_args.kwargs["parse_mode"], "HTML")
+
+    async def test_confirmation_send_failure_does_not_fail_saved_order(self):
+        bot = SimpleNamespace(send_message=AsyncMock(side_effect=RuntimeError("Telegram unavailable")))
+        request = SimpleNamespace(
+            app={"bot": bot},
+            headers={"X-Telegram-Init-Data": "signed-init-data"},
+            json=AsyncMock(return_value={"payment_method": "on_receipt"}),
+        )
+        stored_order = {
+            "items_json": "[]", "payment_method": "on_receipt", "fulfillment": "pickup",
+            "address": "", "note": "", "total": 0,
+        }
+
+        with patch("bot.main.validate_telegram_init_data", return_value={"id": 2314}), \
+             patch("bot.main.save_and_notify_order", new=AsyncMock(return_value=("ORDER3", 0, True, False))), \
+             patch("bot.main.get_delivery_order", return_value=stored_order), \
+             patch("bot.main.get_customer_by_telegram", return_value={"language": "uz"}):
+            response = await api_create_order(request)
+
+        self.assertEqual(response.status, 200)
+        self.assertTrue(json.loads(response.text)["ok"])
+
+
+class CustomerOrderConfirmationTests(unittest.TestCase):
+    def test_confirmation_has_order_summary_and_escapes_customer_content(self):
+        order = {
+            "items_json": json.dumps([{
+                "name": "A&B", "size_ml": 10, "quantity": 2, "unit_price": 125000,
+            }]),
+            "customer_name": "Ali",
+            "order_phone": "+998901234567",
+            "payment_method": "click",
+            "fulfillment": "delivery",
+            "address": "Tashkent <center>",
+            "note": "Call <me>",
+            "total": 250000,
+        }
+
+        message = format_customer_order_confirmation("ORDER1", order, "en")
+
+        self.assertIn("Your order has been registered", message)
+        self.assertIn("ORDER1", message)
+        self.assertIn("A&amp;B", message)
+        self.assertIn("Tashkent &lt;center&gt;", message)
+        self.assertIn("Click payment confirmation is pending", message)
+        self.assertIn("Delivery: Free", message)
+        self.assertIn("Total: 250 000 UZS", message)
+
+
+class StartMenuTests(unittest.IsolatedAsyncioTestCase):
+    async def test_start_keyboard_opens_mini_app_and_offers_language_fallback(self):
+        keyboard = start_inline_keyboard("https://attar.example.uz", "uz-Cyrl")
+        buttons = [button for row in keyboard.inline_keyboard for button in row]
+
+        self.assertEqual(buttons[0].text, "🛍 Дўконни очиш")
+        self.assertEqual(buttons[0].web_app.url, "https://attar.example.uz")
+        self.assertEqual(buttons[1].callback_data, "language:choose")
+
+    async def test_start_uses_telegram_cyrillic_locale_for_inline_and_registration(self):
+        with TemporaryDirectory() as temp_dir:
+            database_path = Path(temp_dir) / "start.sqlite3"
+            message = SimpleNamespace(
+                from_user=SimpleNamespace(id=12345, first_name="Ali", language_code="uz-Cyrl"),
+                answer=AsyncMock(),
+            )
+            state = SimpleNamespace(clear=AsyncMock(), set_state=AsyncMock())
+
+            with patch("bot.main.WEBAPP_URL", "https://attar.example.uz"):
+                await show_menu(message, state, database_path)
+
+        self.assertEqual(message.answer.await_count, 2)
+        inline_markup = message.answer.await_args_list[0].kwargs["reply_markup"]
+        self.assertEqual(inline_markup.inline_keyboard[0][0].web_app.url, "https://attar.example.uz")
+        self.assertIn("Хайрли", message.answer.await_args_list[0].args[0])
+        contact_markup = message.answer.await_args_list[1].kwargs["reply_markup"]
+        self.assertEqual(contact_markup.keyboard[0][0].text, "📱 Рақамни улашиш")
+
+    def test_customer_language_storage_accepts_uzbek_cyrillic(self):
+        with TemporaryDirectory() as temp_dir:
+            database_path = Path(temp_dir) / "language.sqlite3"
+            link_customer_phone(database_path, 3456, "+998903456789")
+
+            self.assertTrue(set_customer_language(database_path, 3456, "uz-Cyrl"))
+            self.assertEqual(get_customer_by_telegram(database_path, 3456)["language"], "uz-Cyrl")
+
+    async def test_successful_mini_app_order_sends_customer_confirmation(self):
+        telegram_id = 2314
+        bot = SimpleNamespace(send_message=AsyncMock())
+        request = SimpleNamespace(
+            app={"bot": bot},
+            headers={"X-Telegram-Init-Data": "signed-init-data"},
+            json=AsyncMock(return_value={"payment_method": "on_receipt"}),
+        )
+        stored_order = {
+            "items_json": json.dumps([{
+                "name": "A&B", "size_ml": 10, "quantity": 1, "unit_price": 250000,
+            }]),
+            "payment_method": "on_receipt",
+            "fulfillment": "pickup",
+            "address": "",
+            "note": "",
+            "total": 250000,
+        }
+
+        with patch("bot.main.validate_telegram_init_data", return_value={"id": telegram_id, "language_code": "en"}), \
+             patch("bot.main.save_and_notify_order", new=AsyncMock(return_value=("ORDER2", 250000, True, False))), \
+             patch("bot.main.get_delivery_order", return_value=stored_order), \
+             patch("bot.main.get_customer_by_telegram", return_value={"language": "en"}):
+            response = await api_create_order(request)
+
+        self.assertEqual(response.status, 200)
+        bot.send_message.assert_awaited_once()
+        self.assertEqual(bot.send_message.await_args.args[0], telegram_id)
+        self.assertIn("Your order is confirmed", bot.send_message.await_args.args[1])
+        self.assertIn("ORDER2", bot.send_message.await_args.args[1])
+        self.assertEqual(bot.send_message.await_args.kwargs["parse_mode"], "HTML")
+
+    async def test_confirmation_send_failure_does_not_fail_saved_order(self):
+        bot = SimpleNamespace(send_message=AsyncMock(side_effect=RuntimeError("Telegram unavailable")))
+        request = SimpleNamespace(
+            app={"bot": bot},
+            headers={"X-Telegram-Init-Data": "signed-init-data"},
+            json=AsyncMock(return_value={"payment_method": "on_receipt"}),
+        )
+        stored_order = {
+            "items_json": "[]", "payment_method": "on_receipt", "fulfillment": "pickup",
+            "address": "", "note": "", "total": 0,
+        }
+
+        with patch("bot.main.validate_telegram_init_data", return_value={"id": 2314}), \
+             patch("bot.main.save_and_notify_order", new=AsyncMock(return_value=("ORDER3", 0, True, False))), \
+             patch("bot.main.get_delivery_order", return_value=stored_order), \
+             patch("bot.main.get_customer_by_telegram", return_value={"language": "uz"}):
+            response = await api_create_order(request)
+
+        self.assertEqual(response.status, 200)
+        self.assertTrue(json.loads(response.text)["ok"])
+
+
+class CustomerOrderConfirmationTests(unittest.TestCase):
+    def test_confirmation_has_order_summary_and_escapes_customer_content(self):
+        order = {
+            "items_json": json.dumps([{
+                "name": "A&B", "size_ml": 10, "quantity": 2, "unit_price": 125000,
+            }]),
+            "payment_method": "click",
+            "fulfillment": "delivery",
+            "address": "Tashkent <center>",
+            "note": "Call <me>",
+            "total": 250000,
+        }
+
+        message = format_customer_order_confirmation("ORDER1", order, "en")
+
+        self.assertIn("Your order has been registered", message)
+        self.assertIn("ORDER1", message)
+        self.assertIn("A&amp;B", message)
+        self.assertIn("Tashkent &lt;center&gt;", message)
+        self.assertIn("Click payment confirmation is pending", message)
+        self.assertIn("Delivery: Free", message)
+        self.assertIn("Total: 250 000 UZS", message)
+
+
+class StartMenuTests(unittest.IsolatedAsyncioTestCase):
+    async def test_start_keyboard_opens_mini_app_and_offers_language_fallback(self):
+        keyboard = start_inline_keyboard("https://attar.example.uz", "uz-Cyrl")
+        buttons = [button for row in keyboard.inline_keyboard for button in row]
+
+        self.assertEqual(buttons[0].text, "🛍 Дўконни очиш")
+        self.assertEqual(buttons[0].web_app.url, "https://attar.example.uz")
+        self.assertEqual(buttons[1].callback_data, "language:choose")
+
+    async def test_start_uses_telegram_cyrillic_locale_for_inline_and_registration(self):
+        with TemporaryDirectory() as temp_dir:
+            database_path = Path(temp_dir) / "start.sqlite3"
+            message = SimpleNamespace(
+                from_user=SimpleNamespace(id=12345, first_name="Ali", language_code="uz-Cyrl"),
+                answer=AsyncMock(),
+            )
+            state = SimpleNamespace(clear=AsyncMock(), set_state=AsyncMock())
+
+            with patch("bot.main.WEBAPP_URL", "https://attar.example.uz"):
+                await show_menu(message, state, database_path)
+
+        self.assertEqual(message.answer.await_count, 2)
+        inline_markup = message.answer.await_args_list[0].kwargs["reply_markup"]
+        self.assertEqual(inline_markup.inline_keyboard[0][0].web_app.url, "https://attar.example.uz")
+        self.assertIn("Хайрли", message.answer.await_args_list[0].args[0])
+        contact_markup = message.answer.await_args_list[1].kwargs["reply_markup"]
+        self.assertEqual(contact_markup.keyboard[0][0].text, "📱 Рақамни улашиш")
+
+    def test_customer_language_storage_accepts_uzbek_cyrillic(self):
+        with TemporaryDirectory() as temp_dir:
+            database_path = Path(temp_dir) / "language.sqlite3"
+            profile = link_customer_phone(database_path, 3456, "+998903456789")
+
+            self.assertTrue(set_customer_language(database_path, 3456, "uz-Cyrl"))
+            self.assertEqual(get_customer_by_telegram(database_path, 3456)["language"], "uz-Cyrl")
+            self.assertIsNotNone(profile)
+
 
 class MiniAppProfileRegistrationTests(unittest.IsolatedAsyncioTestCase):
     async def test_first_mini_app_order_registers_profile_and_persists_order(self):
@@ -1066,6 +1310,50 @@ class MiniAppProfileRegistrationTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(profile["phone"], "+998901234567")
             self.assertEqual(len(list_customer_orders(database_path, int(profile["id"]))), 1)
             self.assertEqual(total, PRODUCTS[product_id]["price"])
+
+
+class WebAppDataOrderTests(unittest.IsolatedAsyncioTestCase):
+    async def test_malformed_web_app_data_is_rejected_without_raising(self):
+        message = SimpleNamespace(
+            from_user=SimpleNamespace(id=9022),
+            web_app_data=SimpleNamespace(data="{not-json"),
+            answer=AsyncMock(),
+        )
+
+        await receive_order(message, SimpleNamespace())
+
+        message.answer.assert_awaited_once()
+        self.assertIn("Buyurtma", message.answer.await_args.args[0])
+
+    async def test_admin_notification_exception_keeps_saved_order_and_responds(self):
+        with TemporaryDirectory() as temp_dir:
+            database_path = Path(temp_dir) / "web-app-data.sqlite3"
+            telegram_id = 9023
+            profile = link_customer_phone(database_path, telegram_id, "+998909023023")
+            set_customer_name(database_path, telegram_id, "Said")
+            product_id = next(iter(PRODUCTS))
+            payload = {
+                "items": [{"id": product_id, "quantity": 1}],
+                "fulfillment": "pickup", "address": "", "note": "",
+                "payment_method": "on_receipt", "idempotency_key": "notify-error-test",
+            }
+            message = SimpleNamespace(
+                from_user=SimpleNamespace(
+                    id=telegram_id, username="said", full_name="Said",
+                ),
+                web_app_data=SimpleNamespace(data=json.dumps(payload)),
+                answer=AsyncMock(),
+            )
+            with patch("bot.main.DATABASE_PATH", database_path), \
+                 patch("bot.main.get_products", return_value=PRODUCTS), \
+                 patch("bot.main.schedule_post_order_tasks"), \
+                 patch("bot.main.notify_admin_reliably", new=AsyncMock(side_effect=RuntimeError("Telegram unavailable"))):
+                await receive_order(message, SimpleNamespace())
+
+            saved_orders = list_customer_orders(database_path, int(profile["id"]))
+
+        self.assertEqual(len(saved_orders), 1)
+        self.assertIn("saqlandi", message.answer.await_args.args[0])
 
 
 class RepeatOrderTests(unittest.IsolatedAsyncioTestCase):
@@ -1182,7 +1470,7 @@ class TelegramShopKeyboardTests(unittest.TestCase):
         self.assertTrue(keyboard.is_persistent)
         self.assertEqual(
             [button.text for button in buttons],
-            ["🛒 Botda buyurtma", "📦 Buyurtmalarim", "🔁 Oxirgi buyurtma", "🌐 Til / Язык"],
+            ["🛒 Botda buyurtma", "📦 Buyurtmalarim", "🔁 Oxirgi buyurtma", "🌐 Til / Язык", "📞 Aloqa / Yordam"],
         )
         self.assertNotIn("Mini App", [button.text for button in buttons])
 
