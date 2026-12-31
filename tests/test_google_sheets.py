@@ -1,4 +1,5 @@
 import asyncio
+import json
 import sqlite3
 import tempfile
 import unittest
@@ -6,7 +7,7 @@ from pathlib import Path
 from urllib.parse import unquote
 from unittest.mock import Mock, patch
 
-from bot.google_sheets import REPORT_HEADERS, _range_path, build_report_rows, record_order_sales, sync_pending_orders
+from bot.google_sheets import REPORT_HEADERS, _range_path, build_report_rows, build_sales_rows, record_order_sales, sync_pending_orders
 from bot.order_store import save_order
 from bot.orders import build_order
 
@@ -16,6 +17,7 @@ class FakeSheetsSession:
         self.tabs = {title: [headers] for title, headers in REPORT_HEADERS.items()}
         self.fail_once_on = "Haftalik hisobot"
         self.failed = False
+        self.append_options = []
 
     def request(self, method, url, json=None, params=None, timeout=None):
         response = Mock()
@@ -35,6 +37,7 @@ class FakeSheetsSession:
             if title == self.fail_once_on and not self.failed:
                 self.failed = True
                 raise RuntimeError("temporary Sheets failure")
+            self.append_options.append(params.get("valueInputOption"))
             self.tabs[title].extend(json["values"])
         return response
 
@@ -74,6 +77,41 @@ class GoogleSheetsSyncTests(unittest.TestCase):
         self.assertEqual(rows["Kunlik hisobot"][2:], [30000, "Ali", "+998 90 123 45 67"])
         self.assertEqual(rows["Haftalik hisobot"][1], "2026-W50")
         self.assertEqual(rows["Oylik hisobot"][1], "2026-12")
+
+    def test_build_sales_rows_has_one_typed_row_per_product(self):
+        rows = build_sales_rows({
+            "order_id": "ORDER1",
+            "created_at": "2026-12-12 03:47:00",
+            "items_json": json.dumps([
+                {"name": "Gaba", "size_ml": 10, "quantity": 2, "unit_price": 250000},
+                {"name": "Intrigue", "size_ml": 20, "quantity": 1, "unit_price": 400000},
+            ]),
+            "total": 900000,
+            "customer_name": "Ali",
+            "phone": "+998 90 123 45 67",
+            "payment_method": "click",
+            "payment_status": "paid",
+        })
+
+        self.assertEqual(rows, [
+            ["ORDER1-1", "ORDER1", "12.12.2026 08:47:00", "Gaba", 10, 2, 250000, 500000, 900000, "Ali", "+998 90 123 45 67", "click", "paid"],
+            ["ORDER1-2", "ORDER1", "12.12.2026 08:47:00", "Intrigue", 20, 1, 400000, 400000, 900000, "Ali", "+998 90 123 45 67", "click", "paid"],
+        ])
+
+    def test_build_sales_rows_marks_loyalty_reward_as_free(self):
+        rows = build_sales_rows({
+            "order_id": "REWARD1",
+            "created_at": "2026-12-12 03:47:00",
+            "items_json": json.dumps([
+                {"name": "Gaba", "size_ml": 10, "quantity": 1, "unit_price": 250000},
+            ]),
+            "total": 0,
+            "customer_name": "Ali",
+            "phone": "+998 90 123 45 67",
+            "loyalty_reward": 1,
+        })
+
+        self.assertEqual(rows[0][6:9], [0, 0, 0])
 
     def test_report_ranges_include_every_header_column(self):
         for title, headers in REPORT_HEADERS.items():
@@ -166,6 +204,8 @@ class GoogleSheetsSyncTests(unittest.TestCase):
         self.assertEqual(sync_pending_orders(self.database_path, "sheet-id", session=session), 1)
         self.assertEqual(sync_pending_orders(self.database_path, "sheet-id", session=session), 0)
         self.assertTrue(all(len(rows) == 2 for rows in session.tabs.values()))
+        self.assertEqual(session.tabs["Sotuvlar"][1][3:9], ["Gaba", 20, 1, 450000, 450000, 450000])
+        self.assertIn("RAW", session.append_options)
         connection = sqlite3.connect(self.database_path)
         try:
             synced = connection.execute(
@@ -174,6 +214,20 @@ class GoogleSheetsSyncTests(unittest.TestCase):
         finally:
             connection.close()
         self.assertEqual(synced, 1)
+
+    def test_backfills_sales_for_orders_already_synced_to_reports(self):
+        with sqlite3.connect(self.database_path) as connection:
+            connection.execute(
+                "UPDATE orders SET sheet_synced = 1 WHERE order_id = ?",
+                (self.order_id,),
+            )
+        connection.close()
+        session = FakeSheetsSession()
+        session.fail_once_on = ""
+
+        self.assertEqual(sync_pending_orders(self.database_path, "sheet-id", session=session), 1)
+        self.assertEqual(session.tabs["Sotuvlar"][1][1], self.order_id)
+        self.assertEqual(sync_pending_orders(self.database_path, "sheet-id", session=session), 0)
 
 
 if __name__ == "__main__":

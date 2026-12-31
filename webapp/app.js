@@ -31,8 +31,8 @@
     naborSelection: [],
     isAdmin: false,
     clickPaymentEnabled: false,
-    paymentMethod: "on_receipt",
-    pendingClickPayment: null,
+    paymentMethod: "click",
+    pendingClickPayment: JSON.parse(localStorage.getItem("ma_pending_click_payment") || "null"),
     orders: JSON.parse(localStorage.getItem("ma_orders") || "[]"),
   };
 
@@ -339,7 +339,7 @@
       "O'zbekcha": "qor to'pi", "Кириллча": "қор тўпи",
       Русский: "снежных кома", English: "snowballs",
     };
-    if (status) status.textContent = `${favoritesSnowPlay.snowballs} / 3 ${countLabels[state.lang] || "snowballs"}`;
+    if (status) status.textContent = `${favoritesSnowPlay.snowballs} ${countLabels[state.lang] || "snowballs"}`;
   };
 
   const stopFavoritesSnowPlay = () => {
@@ -440,9 +440,8 @@
       ctx.lineTo(0, height);
       ctx.closePath();
       ctx.fill();
-      if (favoritesSnowPlay.snowmanBuilt) {
-        drawSnowman(width * 0.5, ground);
-      } else {
+      if (favoritesSnowPlay.snowmanBuilt) drawSnowman(width * 0.5, ground);
+      else {
         ctx.strokeStyle = "rgba(255,255,255,0.45)";
         ctx.setLineDash([4, 6]);
         [[42, ground - 42], [30, ground - 105], [21, ground - 156]].forEach(([radius, y]) => {
@@ -451,15 +450,19 @@
           ctx.stroke();
         });
         ctx.setLineDash([]);
-        favoritesSnowPlay.balls.forEach((ball) => {
-          ctx.fillStyle = "rgba(255,255,255,0.98)";
-          ctx.beginPath();
-          ctx.arc(ball.x, ball.y, 16, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.strokeStyle = "rgba(187,207,220,0.85)";
-          ctx.stroke();
-        });
       }
+      favoritesSnowPlay.balls.forEach((ball) => {
+        const snowmanTarget = [ground - 42, ground - 105, ground - 156].some((targetY) =>
+          Math.abs(ball.x - width * 0.5) < 38 && Math.abs(ball.y - targetY) < 25
+        );
+        if (favoritesSnowPlay.snowmanBuilt && snowmanTarget) return;
+        ctx.fillStyle = "rgba(255,255,255,0.98)";
+        ctx.beginPath();
+        ctx.arc(ball.x, ball.y, 16, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "rgba(187,207,220,0.85)";
+        ctx.stroke();
+      });
       if (!reduced && state.currentScreen === "screen-favorites") {
         favoritesSnowFrame = requestAnimationFrame(draw);
       } else {
@@ -480,7 +483,7 @@
       (ball) => Math.hypot(ball.x - point.x, ball.y - point.y) <= 24
     );
     if (hitIndex >= 0) favoritesSnowPlay.draggingBall = hitIndex;
-    else if (favoritesSnowPlay.balls.length < 3) {
+    else {
       favoritesSnowPlay.balls.push({ x: point.x, y: point.y });
       favoritesSnowPlay.snowballs = favoritesSnowPlay.balls.length;
       favoritesSnowPlay.draggingBall = favoritesSnowPlay.balls.length - 1;
@@ -507,13 +510,17 @@
       const centerX = canvas.width / 2;
       const ground = 212;
       const targets = [ground - 42, ground - 105, ground - 156];
-      const occupiedTargets = favoritesSnowPlay.balls.map((ball) =>
-        Math.abs(ball.x - centerX) < 38
-          ? targets.findIndex((targetY) => Math.abs(ball.y - targetY) < 25)
-          : -1
-      );
-      favoritesSnowPlay.snowmanBuilt = occupiedTargets.every((target) => target >= 0)
-        && new Set(occupiedTargets).size === 3;
+      const usedBalls = new Set();
+      favoritesSnowPlay.snowmanBuilt = targets.every((targetY) => {
+        const ballIndex = favoritesSnowPlay.balls.findIndex((ball, index) =>
+          !usedBalls.has(index)
+          && Math.abs(ball.x - centerX) < 38
+          && Math.abs(ball.y - targetY) < 25
+        );
+        if (ballIndex < 0) return false;
+        usedBalls.add(ballIndex);
+        return true;
+      });
     }
     startFavoritesSnowPlay();
   };
@@ -702,11 +709,11 @@
       ramadan_hayit: "spring", qurbon_hayit: "summer",
     }[activeSeason];
     const matches = state.products.filter((product) => {
-      const description = String(product.description || "").toLocaleLowerCase();
+      const searchableText = `${product.name || ""} ${product.description || ""}`.toLocaleLowerCase();
       const tags = Array.isArray(product.season_tags) ? product.season_tags : [];
       return product.is_available !== false && (
         tags.includes(activeSeason) || (parentSeason && tags.includes(parentSeason))
-        || terms.some((term) => description.includes(term))
+        || terms.some((term) => searchableText.includes(term))
       );
     }).slice(0, 4);
     section.hidden = matches.length === 0;
@@ -737,6 +744,7 @@
     document.getElementById("detail-desc").textContent = p.description;
     document.getElementById("detail-price").textContent = formatPrice(calcDetailPrice());
     document.getElementById("detail-quantity").textContent = String(state.detailQuantity);
+    document.getElementById("btn-add-to-cart").disabled = Boolean(state.pendingClickPayment);
 
     const favBtn = document.getElementById("product-fav-btn");
     favBtn.classList.toggle("active", state.favorites.includes(p.id));
@@ -834,6 +842,9 @@
         saveCart();
         renderCart();
       });
+      row.querySelectorAll(".qty-btn").forEach((button) => {
+        button.disabled = Boolean(state.pendingClickPayment);
+      });
       list.appendChild(row);
     });
     if (totalEl) totalEl.textContent = formatPrice(getCartTotal());
@@ -843,11 +854,26 @@
     document.getElementById("checkout-total-price").textContent = formatPrice(getCartTotal());
     const clickChoice = document.getElementById("click-payment-choice");
     const clickRadio = document.querySelector('input[name="payment-method"][value="click"]');
-    const receiptRadio = document.querySelector('input[name="payment-method"][value="on_receipt"]');
-    if (clickChoice) clickChoice.hidden = !state.clickPaymentEnabled;
-    if (!state.clickPaymentEnabled) state.paymentMethod = "on_receipt";
-    if (clickRadio) clickRadio.checked = state.paymentMethod === "click";
-    if (receiptRadio) receiptRadio.checked = state.paymentMethod === "on_receipt";
+    const submitButton = document.getElementById("btn-submit-order");
+    if (clickChoice) clickChoice.hidden = false;
+    state.paymentMethod = "click";
+    if (clickRadio) {
+      clickRadio.checked = true;
+      clickRadio.disabled = !state.clickPaymentEnabled;
+    }
+    if (submitButton) submitButton.disabled = !state.clickPaymentEnabled || Boolean(state.pendingClickPayment);
+    const paymentStatus = document.getElementById("click-payment-status");
+    const checkPaymentButton = document.getElementById("btn-check-click-payment");
+    if (state.pendingClickPayment && paymentStatus) {
+      paymentStatus.textContent = paymentCopy().pending;
+      paymentStatus.hidden = false;
+      if (checkPaymentButton) checkPaymentButton.hidden = false;
+    } else if (!state.clickPaymentEnabled && paymentStatus) {
+      paymentStatus.textContent = tr("clickUnavailable", "Click merchant to'lovi sozlanmagan. Buyurtma berib bo'lmaydi.");
+      paymentStatus.hidden = false;
+    } else if (!state.pendingClickPayment && paymentStatus) {
+      paymentStatus.hidden = true;
+    }
     const delivery = state.deliveryMode === "location";
     const houseGroup = document.getElementById("house-number-group");
     const houseInput = document.getElementById("order-house-number");
@@ -1272,7 +1298,7 @@
       state.cart.push({ id: p.id, name: p.name, ml: state.selectedMl, type: state.selectedType, unitPrice, qty: state.detailQuantity, image: p.image });
     }
     saveCart();
-    showCartToast(tr("cartAdded", "Savatga qo'shildi"));
+    navigate("screen-cart");
   });
 
   document.getElementById("toast-cart-action")?.addEventListener("click", () => {
@@ -1309,7 +1335,18 @@
       const result = await response.json().catch(() => ({}));
       if (!response.ok || !result.ok) throw new Error("Click holatini olib bo'lmadi.");
       if (result.paid) {
+        state.orders.unshift({
+          ...pending.payload,
+          total: pending.total,
+          order_id: pending.orderId,
+          createdAt: new Date().toLocaleString(),
+        });
+        localStorage.setItem("ma_orders", JSON.stringify(state.orders));
+        state.cart = [];
+        saveCart();
         state.pendingClickPayment = null;
+        localStorage.removeItem("ma_pending_click_payment");
+        updateDetailUI();
         if (status) status.textContent = paymentCopy().paid;
         button.hidden = true;
         showToast("To'lov tasdiqlandi");
@@ -1412,7 +1449,7 @@
       name: state.user.name || "",
       phone: state.user.phone || "",
       fulfillment: state.deliveryMode === "location" ? "delivery" : "pickup",
-      payment_method: "on_receipt",
+      payment_method: "click",
       address: state.deliveryMode === "location"
         ? (coordinates.savedId ? state.deliveryLocation : tr("mapPinAddress", "Xaritadagi manzil"))
         : "",
@@ -1446,8 +1483,6 @@
         throw new Error(result.error === "admin_notification_failed" ? tr("adminNotifyFailed", "Admin bildirishnomasi yuborilmadi. Qayta urinib ko'ring.") : tr("sendFailed", "Buyurtmani yuborib bo'lmadi."));
       }
 
-      state.orders.unshift({ ...payload, total: result.total, order_id: result.order_id, createdAt: new Date().toLocaleString() });
-      localStorage.setItem("ma_orders", JSON.stringify(state.orders));
       if (coordinates && !tg?.initData) {
         state.savedAddresses = [{
           id: `local-${Date.now()}`,
@@ -1460,9 +1495,13 @@
         await loadSavedAddresses();
       }
       if (clickPending) {
-        state.pendingClickPayment = { orderId: result.order_id, invoiceId: result.payment.invoice_id };
-        state.cart = [];
-        saveCart();
+        state.pendingClickPayment = {
+          orderId: result.order_id,
+          invoiceId: result.payment.invoice_id,
+          payload,
+          total: result.total,
+        };
+        localStorage.setItem("ma_pending_click_payment", JSON.stringify(state.pendingClickPayment));
         const status = document.getElementById("click-payment-status");
         const checkButton = document.getElementById("btn-check-click-payment");
         if (status) {
@@ -1473,15 +1512,12 @@
         showToast(paymentCopy().pending);
         return;
       }
-      state.cart = [];
-      saveCart();
-      showToast(tr("orderAccepted", "Buyurtma #{id} qabul qilindi!").replace("{id}", result.order_id));
-      navigate("screen-home");
+      throw new Error(tr("clickPendingMissing", "Click to'lov invoice raqami qaytmadi. Qayta urinib ko'ring."));
     } catch (error) {
       showToast(error.message || tr("serverError", "Server bilan bog'lanishda xatolik yuz berdi."));
     } finally {
       if (submitButton && !state.pendingClickPayment) {
-        submitButton.disabled = false;
+        submitButton.disabled = !state.clickPaymentEnabled;
         applyTranslations();
       }
     }
@@ -1506,10 +1542,16 @@
     const previousSeason = state.seasonMode;
     state.seasonMode = event.target.value;
     renderSeasonParticles();
+    renderHome();
+    const seasonalPromo = document.getElementById("seasonal-promo");
+    seasonalPromo?.classList.remove("season-change");
+    void seasonalPromo?.offsetWidth;
+    seasonalPromo?.classList.add("season-change");
     if (!(await saveAdminSettings())) {
       state.seasonMode = previousSeason;
       event.target.value = previousSeason;
       renderSeasonParticles();
+      renderHome();
       showToast(tr("settingsSaveFailed", "Mavsum sozlamasi saqlanmadi."));
     }
   });
@@ -1531,7 +1573,8 @@
     "O'zbekcha": {
       start: "Boshlash", search: "Atir qidirish...", popular: "Mashhurlar", all: "Barchasi",
       catalog: "Katalog", favs: "Sevimlilar", cart: "Savat", order: "Buyurtma", profile: "Profil",
-      addCart: "Savatga qo'shish", checkout: "Rasmiylashtirish", sendOrder: "Buyurtma berish",
+      addCart: "Savatga qo'shish", checkout: "Rasmiylashtirish", sendOrder: "Click orqali to'lash",
+      clickUnavailable: "Click merchant to'lovi sozlanmagan. Buyurtma berib bo'lmaydi.",
       pickup: "Olib ketish", sendLoc: "Joylashuvni yuborish",
       navHome: "Asosiy", navCat: "Katalog", navFav: "Sevimli", navCart: "Savat", navProf: "Profil",
       welcome: "Xush kelibsiz", loginHint: "Telefon raqamingiz bilan kiring", name: "Ismingiz", continue: "Davom etish", telegramLogin: "Telegram orqali kirish", telegramOnly: "Telegram orqali kirish uchun ilovani Telegram ichida oching.",
@@ -1545,7 +1588,8 @@
     "Кириллча": {
       start: "Бошлаш", search: "Атир қидириш...", popular: "Машҳурлар", all: "Барчаси",
       catalog: "Каталог", favs: "Севимлилар", cart: "Сават", order: "Буюртма", profile: "Профил",
-      addCart: "Саватга қўшиш", checkout: "Расмийлаштириш", sendOrder: "Буюртма бериш",
+      addCart: "Саватга қўшиш", checkout: "Расмийлаштириш", sendOrder: "Click орқали тўлаш",
+      clickUnavailable: "Click merchant тўлови созланмаган. Буюртма бериб бўлмайди.",
       pickup: "Олиб кетиш", sendLoc: "Жойлашувни юбориш",
       navHome: "Асосий", navCat: "Каталог", navFav: "Севимли", navCart: "Сават", navProf: "Профил",
       welcome: "Хуш келибсиз", loginHint: "Телефон рақамингиз билан киринг", name: "Исмингиз", continue: "Давом этиш", telegramLogin: "Telegram орқали кириш", telegramOnly: "Telegram орқали кириш учун иловани Telegram ичида очинг.",
@@ -1559,7 +1603,8 @@
     "Русский": {
       start: "Начать", search: "Поиск аромата...", popular: "Популярные", all: "Все",
       catalog: "Каталог", favs: "Избранное", cart: "Корзина", order: "Заказ", profile: "Профиль",
-      addCart: "В корзину", checkout: "Оформить", sendOrder: "Оформить заказ",
+      addCart: "В корзину", checkout: "Оформить", sendOrder: "Оплатить через Click",
+      clickUnavailable: "Оплата Click merchant не настроена. Заказ недоступен.",
       pickup: "Самовывоз", sendLoc: "Отправить локацию",
       navHome: "Главная", navCat: "Каталог", navFav: "Избранное", navCart: "Корзина", navProf: "Профиль",
       welcome: "Добро пожаловать", loginHint: "Войдите по номеру телефона", name: "Ваше имя", continue: "Продолжить", telegramLogin: "Войти через Telegram", telegramOnly: "Откройте приложение в Telegram, чтобы войти через Telegram.",
@@ -1573,7 +1618,8 @@
     "English": {
       start: "Get Started", search: "Search perfume...", popular: "Popular", all: "All",
       catalog: "Catalog", favs: "Favorites", cart: "Cart", order: "Order", profile: "Profile",
-      addCart: "Add to Cart", checkout: "Checkout", sendOrder: "Place order",
+      addCart: "Add to Cart", checkout: "Checkout", sendOrder: "Pay with Click",
+      clickUnavailable: "Click merchant payments are not configured. Checkout is unavailable.",
       pickup: "Pickup", sendLoc: "Send Location",
       navHome: "Home", navCat: "Catalog", navFav: "Favorites", navCart: "Cart", navProf: "Profile",
       welcome: "Welcome", loginHint: "Sign in with your phone number", name: "Your name", continue: "Continue", telegramLogin: "Continue with Telegram", telegramOnly: "Open the app in Telegram to use Telegram sign-in.",
@@ -1665,7 +1711,6 @@
     set("btn-go-checkout", t.checkout);
     set("btn-submit-order", t.sendOrder);
     set("payment-method-label", paymentCopy().method);
-    set("payment-receipt-label", paymentCopy().receipt);
     set("payment-click-label", paymentCopy().click);
     set("btn-check-click-payment", paymentCopy().check);
     set("btn-delivery-pickup", t.pickup);

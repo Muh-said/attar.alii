@@ -650,6 +650,15 @@ body {
   box-shadow: var(--shadow);
 }
 
+.seasonal-promo.season-change {
+  animation: seasonal-arrive 420ms ease-out both;
+}
+
+@keyframes seasonal-arrive {
+  from { opacity: 0.35; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
 .seasonal-promo .section-title,
 .seasonal-promo .seasonal-promo-tag {
   color: #fff;
@@ -1508,6 +1517,9 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .seasonal-promo.season-change {
+    animation: none;
+  }
   .btn-gold-pill,
   .btn-outline-pill,
   .chip,

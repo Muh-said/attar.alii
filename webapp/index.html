@@ -179,14 +179,14 @@
         </header>
 
         <div class="screen-scroll">
+          <div class="vertical-list" id="favorites-list"></div>
           <section class="favorites-snow-play" aria-labelledby="favorites-snow-title">
             <div class="favorites-snow-heading">
               <h2 class="brand-serif" id="favorites-snow-title">Qor maydoni</h2>
-              <span id="favorites-snow-status" aria-live="polite">0 / 3 qor to'pi</span>
+              <span id="favorites-snow-status" aria-live="polite">0 qor to'pi</span>
             </div>
             <canvas id="favorites-snow-canvas" aria-label="Qor to'plarini sudrab qor odam yasash"></canvas>
           </section>
-          <div class="vertical-list" id="favorites-list"></div>
         </div>
       </section>
 
@@ -249,8 +249,7 @@
 
             <fieldset class="payment-methods" id="payment-methods">
               <legend id="payment-method-label">To'lov usuli</legend>
-              <label><input type="radio" name="payment-method" value="on_receipt" checked><span id="payment-receipt-label">Qabul qilganda</span></label>
-              <label id="click-payment-choice" hidden><input type="radio" name="payment-method" value="click"><span id="payment-click-label">Click orqali onlayn</span></label>
+              <label id="click-payment-choice"><input type="radio" name="payment-method" value="click" checked><span id="payment-click-label">Click orqali onlayn</span></label>
             </fieldset>
             <p class="click-payment-status" id="click-payment-status" hidden></p>
             <button type="button" class="btn-outline-pill full-width" id="btn-check-click-payment" hidden>Click to'lovini tekshirish</button>

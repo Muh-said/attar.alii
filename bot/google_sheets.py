@@ -25,6 +25,7 @@ SCOPES = ["https://www.googleapis.com/auth/spreadsheets"]
 TASHKENT = ZoneInfo("Asia/Tashkent")
 logger = logging.getLogger(__name__)
 _sync_lock = asyncio.Lock()
+_sheets_config_warning_logged = False
 REPORT_HEADERS = {
     "Kunlik hisobot": [
         "Buyurtma ID",
@@ -48,6 +49,21 @@ REPORT_HEADERS = {
         "Narxi (so'm)",
         "Mijoz ismi",
         "Telefon raqami",
+    ],
+    "Sotuvlar": [
+        "Yozuv ID",
+        "Buyurtma ID",
+        "Olingan vaqt",
+        "Mahsulot",
+        "Hajm (ml)",
+        "Soni",
+        "Bir dona narxi (so'm)",
+        "Qator jami (so'm)",
+        "Buyurtma jami (so'm)",
+        "Mijoz ismi",
+        "Telefon raqami",
+        "To'lov usuli",
+        "To'lov holati",
     ],
 }
 
@@ -124,6 +140,51 @@ def build_report_rows(order: dict[str, Any]) -> dict[str, list[str | int]]:
         "Haftalik hisobot": [order_id, f"{week.year}-W{week.week:02d}", *common[1:]],
         "Oylik hisobot": [order_id, created_at.strftime("%Y-%m"), *common[1:]],
     }
+
+
+def build_sales_rows(order: dict[str, Any]) -> list[list[str | int]]:
+    created_at = datetime.strptime(
+        str(order["created_at"]), "%Y-%m-%d %H:%M:%S"
+    ).replace(tzinfo=timezone.utc).astimezone(TASHKENT)
+    timestamp = created_at.strftime("%d.%m.%Y %H:%M:%S")
+    order_id = str(order["order_id"])
+    try:
+        items = json.loads(str(order.get("items_json", "[]")))
+    except (json.JSONDecodeError, TypeError):
+        return []
+    if not isinstance(items, list):
+        return []
+
+    rows: list[list[str | int]] = []
+    for index, item in enumerate(items, start=1):
+        if not isinstance(item, dict):
+            continue
+        try:
+            quantity = int(item["quantity"])
+            unit_price = int(item["unit_price"])
+            size_ml = int(item["size_ml"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if quantity <= 0 or unit_price < 0 or size_ml <= 0:
+            continue
+        if order.get("loyalty_reward"):
+            unit_price = 0
+        rows.append([
+            f"{order_id}-{index}",
+            order_id,
+            timestamp,
+            str(item.get("name", "")),
+            size_ml,
+            quantity,
+            unit_price,
+            quantity * unit_price,
+            int(order["total"]),
+            str(order["customer_name"]),
+            str(order.get("order_phone") or order["phone"]),
+            str(order.get("payment_method", "on_receipt")),
+            str(order.get("payment_status", "unpaid")),
+        ])
+    return rows
 
 
 def _create_session(
@@ -213,7 +274,12 @@ def _range_path(title: str) -> str:
 
 
 def _append_row(
-    session: Any, spreadsheet_id: str, title: str, row: list[str | int]
+    session: Any,
+    spreadsheet_id: str,
+    title: str,
+    row: list[str | int],
+    *,
+    value_input_option: str = "USER_ENTERED",
 ) -> None:
     _request(
         session,
@@ -221,7 +287,7 @@ def _append_row(
         "POST",
         f"{_range_path(title)}:append",
         payload={"values": [row]},
-        params={"valueInputOption": "USER_ENTERED", "insertDataOption": "INSERT_ROWS"},
+        params={"valueInputOption": value_input_option, "insertDataOption": "INSERT_ROWS"},
     )
 
 
@@ -244,9 +310,9 @@ def sync_pending_orders(
     with closing(sqlite3.connect(database_path)) as connection, connection:
         connection.row_factory = sqlite3.Row
         pending = [dict(row) for row in connection.execute(
-            "SELECT order_id, customer_name, phone, total, created_at "
-            "FROM orders WHERE sheet_synced = 0 "
-            "AND (payment_method != 'click' OR payment_status = 'paid') "
+            "SELECT order_id, customer_name, phone, order_phone, total, created_at, "
+            "items_json, payment_method, payment_status, loyalty_reward, sheet_synced "
+            "FROM orders WHERE payment_method != 'click' OR payment_status = 'paid' "
             "ORDER BY created_at, order_id"
         )]
     if not pending:
@@ -271,24 +337,49 @@ def sync_pending_orders(
 
     synced = 0
     for order in pending:
+        added_rows = False
         rows = build_report_rows(order)
         for title, row in rows.items():
             order_id = str(order["order_id"])
             if order_id not in existing_ids[title]:
                 _append_row(active_session, spreadsheet_id, title, row)
                 existing_ids[title].add(order_id)
-        _mark_synced(database_path, str(order["order_id"]))
-        synced += 1
+                added_rows = True
+        for row in build_sales_rows(order):
+            record_id = str(row[0])
+            if record_id not in existing_ids["Sotuvlar"]:
+                _append_row(
+                    active_session,
+                    spreadsheet_id,
+                    "Sotuvlar",
+                    row,
+                    value_input_option="RAW",
+                )
+                existing_ids["Sotuvlar"].add(record_id)
+                added_rows = True
+        if added_rows or not bool(order["sheet_synced"]):
+            _mark_synced(database_path, str(order["order_id"]))
+            synced += 1
     return synced
 
 
 async def sync_order_reports(database_path: Path) -> int:
+    global _sheets_config_warning_logged
     spreadsheet_id = os.getenv("SHEET_ID", "").strip()
-    if not spreadsheet_id:
-        return 0
     service_account_json = os.getenv("GOOGLE_SERVICE_ACCOUNT_JSON", "").strip()
     credentials_path = os.getenv("GOOGLE_APPLICATION_CREDENTIALS", "").strip()
-    if not service_account_json and not credentials_path:
+    if not spreadsheet_id or (not service_account_json and not credentials_path):
+        if not _sheets_config_warning_logged:
+            missing = []
+            if not spreadsheet_id:
+                missing.append("SHEET_ID")
+            if not service_account_json and not credentials_path:
+                missing.append("GOOGLE_SERVICE_ACCOUNT_JSON or GOOGLE_APPLICATION_CREDENTIALS")
+            logger.warning(
+                "Google Sheets sync skipped; configure %s and share the spreadsheet with the service account",
+                ", ".join(missing),
+            )
+            _sheets_config_warning_logged = True
         return 0
     async with _sync_lock:
         try:
