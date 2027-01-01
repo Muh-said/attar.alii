@@ -1992,10 +1992,20 @@ button {
 .detail-section-title { margin: 0 0 10px; font-family: "Cormorant Garamond", Georgia, serif; font-size: 26px; }
 .detail-data-section { margin: 24px 0; }
 .detail-data-section[hidden] { display: none; }
-.detail-suitability-groups { display: grid; gap: 16px; }
-.detail-suitability-group h3 { margin: 0 0 8px; color: var(--text-muted); font-size: 12px; font-weight: 700; }
-.detail-suitability-tags { display: flex; flex-wrap: wrap; gap: 7px; }
-.detail-suitability-tag { padding: 7px 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface-soft); color: var(--text); font-size: 11px; }
+.detail-suitability-groups { display: grid; gap: 18px; }
+.detail-suitability-heading { margin: 0 0 9px; color: var(--text-muted); font-size: 12px; font-weight: 700; }
+.detail-suitability-grid { display: grid; gap: 7px; }
+.season-suitability-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.event-suitability-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.detail-suitability-card { display: flex; min-width: 0; min-height: 92px; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 9px 5px; border: 1px solid transparent; border-radius: 8px; background: var(--surface-soft); color: var(--text-muted); text-align: center; }
+.detail-suitability-card.is-suitable { border-color: var(--gold-solid); background: var(--surface); color: var(--text); }
+.detail-suitability-icon { min-height: 27px; color: var(--text-muted); font-size: 25px; line-height: 1; }
+.detail-suitability-card.is-suitable .detail-suitability-icon { color: var(--gold-solid); }
+.detail-suitability-label { max-width: 100%; font-size: 10px; line-height: 1.25; overflow-wrap: anywhere; }
+.detail-suitability-card.is-suitable .detail-suitability-label { font-weight: 700; }
+.detail-suitability-meter { width: 82%; height: 4px; overflow: hidden; border-radius: 999px; background: var(--border); }
+.detail-suitability-meter span { display: block; width: 0; height: 100%; border-radius: inherit; background: var(--gold-solid); }
+.detail-suitability-card.is-suitable .detail-suitability-meter span { width: 100%; }
 .detail-purchase-info { min-width: 0; }
 .detail-purchase-title { display: block; max-width: 160px; overflow: hidden; font-family: "Cormorant Garamond", Georgia, serif; font-size: 17px; text-overflow: ellipsis; white-space: nowrap; }
 .product-bottom-bar { position: sticky; bottom: 0; z-index: 22; flex: 0 0 auto; gap: 9px; margin: 0 -2px; padding: 10px 2px 4px; background: var(--bg); }

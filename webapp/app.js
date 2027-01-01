@@ -874,9 +874,16 @@
 
   const updateDetailSuitability = (product) => {
     const tags = Array.isArray(product.season_tags) ? product.season_tags : [];
-    const seasons = new Set(["winter", "spring", "summer", "autumn"]);
-    const seasonTags = tags.filter((tag) => seasons.has(tag));
-    const eventTags = tags.filter((tag) => !seasons.has(tag) && SEASON_LABELS[tag]);
+    const seasonKeys = ["spring", "summer", "autumn", "winter"];
+    const seasonSet = new Set(seasonKeys);
+    const seasonTags = tags.filter((tag) => seasonSet.has(tag));
+    const eventTags = tags.filter((tag) => !seasonSet.has(tag) && SEASON_LABELS[tag]);
+    const seasonIcons = { spring: "❧", summer: "☼", autumn: "≋", winter: "❄" };
+    const eventIcons = {
+      ramadan: "☾", new_year: "✦", defenders_day: "✧", womens_day: "❀",
+      navruz: "❧", remembrance_day: "◇", independence_day: "⚑",
+      teachers_day: "▤", constitution_day: "§", ramadan_hayit: "☾", qurbon_hayit: "❖",
+    };
     const copy = {
       "O'zbekcha": { kicker: "MOS KELADI", title: "Fasl va tadbirlar", seasons: "Fasllar", events: "Tadbirlar" },
       "Кириллча": { kicker: "МОС КЕЛАДИ", title: "Фасл ва тадбирлар", seasons: "Фасллар", events: "Тадбирлар" },
@@ -884,16 +891,31 @@
       English: { kicker: "SUITABLE FOR", title: "Seasons and occasions", seasons: "Seasons", events: "Occasions" },
       中文: { kicker: "适用场合", title: "季节与场合", seasons: "季节", events: "节日与活动" },
     }[state.lang] || { kicker: "MOS KELADI", title: "Fasl va tadbirlar", seasons: "Fasllar", events: "Tadbirlar" };
-    const renderTags = (container, values) => container.replaceChildren(...values.map((tag) => {
-      const chip = document.createElement("span");
-      chip.className = "detail-suitability-tag";
-      chip.textContent = seasonLabel(tag);
-      return chip;
-    }));
+    const createCard = (tag, selected, icon) => {
+      const card = document.createElement("div");
+      card.className = `detail-suitability-card${selected ? " is-suitable" : ""}`;
+      const symbol = document.createElement("span");
+      symbol.className = "detail-suitability-icon";
+      symbol.setAttribute("aria-hidden", "true");
+      symbol.textContent = icon;
+      const label = document.createElement("span");
+      label.className = "detail-suitability-label";
+      label.textContent = seasonLabel(tag);
+      const meter = document.createElement("span");
+      meter.className = "detail-suitability-meter";
+      meter.setAttribute("aria-hidden", "true");
+      meter.append(document.createElement("span"));
+      card.append(symbol, label, meter);
+      return card;
+    };
     const seasonGroup = document.getElementById("detail-season-group");
     const eventGroup = document.getElementById("detail-event-group");
-    renderTags(document.getElementById("detail-season-tags"), seasonTags);
-    renderTags(document.getElementById("detail-event-tags"), eventTags);
+    document.getElementById("detail-season-tags").replaceChildren(
+      ...seasonKeys.map((tag) => createCard(tag, seasonTags.includes(tag), seasonIcons[tag]))
+    );
+    document.getElementById("detail-event-tags").replaceChildren(
+      ...eventTags.map((tag) => createCard(tag, true, eventIcons[tag] || "✦"))
+    );
     seasonGroup.hidden = seasonTags.length === 0;
     eventGroup.hidden = eventTags.length === 0;
     document.getElementById("detail-suitability-kicker").textContent = copy.kicker;
