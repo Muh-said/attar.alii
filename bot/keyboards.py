@@ -9,6 +9,12 @@ from aiogram.types import (
 from bot.languages import normalize_language
 
 
+def support_contact_keyboard() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[[
+        InlineKeyboardButton(text="Shukurullox", url="https://t.me/httpstmeAttar_sh_uz")
+    ]])
+
+
 def start_inline_keyboard(webapp_url: str, language: str = "uz") -> InlineKeyboardMarkup:
     language = normalize_language(language)
     copy = {
@@ -28,6 +34,7 @@ def start_inline_keyboard(webapp_url: str, language: str = "uz") -> InlineKeyboa
         text=language_label,
         callback_data="language:choose",
     )])
+    rows.append(support_contact_keyboard().inline_keyboard[0])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 

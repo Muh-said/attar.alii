@@ -31,7 +31,7 @@ from aiogram.types import KeyboardButton, ReplyKeyboardMarkup
 ROOT = Path(__file__).resolve().parents[1]
 load_dotenv(ROOT / ".env")
 
-from bot.keyboards import main_menu_keyboard, start_inline_keyboard
+from bot.keyboards import main_menu_keyboard, start_inline_keyboard, support_contact_keyboard
 from bot.greetings import build_greeting_message
 from bot.languages import normalize_language
 from bot.catalog import PRODUCTS
@@ -500,12 +500,15 @@ async def show_support_contact(message: Message, database_path: Path) -> None:
     profile = get_customer_by_telegram(database_path, customer.id) if customer else None
     language = normalize_language(profile.get("language") if profile else "uz")
     responses = {
-        "uz": "Buyurtma va savollar bo'yicha: +998 93 199 59 10",
-        "uz-Cyrl": "Буюртма ва саволлар бўйича: +998 93 199 59 10",
-        "ru": "Заказы и вопросы: +998 93 199 59 10",
-        "en": "For orders and support: +998 93 199 59 10",
+        "uz": "Buyurtma va savollar bo'yicha:",
+        "uz-Cyrl": "Буюртма ва саволлар бўйича:",
+        "ru": "Заказы и вопросы:",
+        "en": "For orders and support:",
     }
-    await message.answer(responses.get(language, responses["uz"]))
+    await message.answer(
+        responses.get(language, responses["uz"]),
+        reply_markup=support_contact_keyboard(),
+    )
 
 
 async def save_and_notify_order(
@@ -726,13 +729,17 @@ async def receive_order(message: Message, bot: Bot) -> None:
         )
     else:
         failures = {
-            "uz": f"Buyurtma #{order_id} saqlandi, ammo do'konga xabar yetmadi. Iltimos, +998 93 199 59 10 raqamiga murojaat qiling.",
-            "uz-Cyrl": f"Буюртма #{order_id} сақланди, аммо дўконга хабар етмади. +998 93 199 59 10 рақамига мурожаат қилинг.",
-            "ru": f"Заказ #{order_id} сохранён, но магазин не получил уведомление. Позвоните: +998 93 199 59 10.",
-            "en": f"Order #{order_id} was saved, but the store was not notified. Please call +998 93 199 59 10.",
+            "uz": f"Buyurtma #{order_id} saqlandi, ammo do'konga xabar yetmadi. Telegram orqali bog'laning.",
+            "uz-Cyrl": f"Буюртма #{order_id} сақланди, аммо дўконга хабар етмади. Telegram орқали боғланинг.",
+            "ru": f"Заказ #{order_id} сохранён, но магазин не получил уведомление. Свяжитесь через Telegram.",
+            "en": f"Order #{order_id} was saved, but the store was not notified. Please contact us on Telegram.",
         }
         response = failures.get(language, failures["uz"])
-    await message.answer(response, parse_mode="HTML" if admin_notified else None)
+    await message.answer(
+        response,
+        parse_mode="HTML" if admin_notified else None,
+        reply_markup=None if admin_notified else support_contact_keyboard(),
+    )
 
 
 async def health(request: web.Request) -> web.Response:

@@ -58,6 +58,5 @@ def build_greeting_message(
         f"<b>{follow_label}</b>\n"
         '📲 Telegram: <a href="https://t.me/Attar_sh_uz">t.me/Attar_sh_uz</a>\n'
         '📸 Instagram: <a href="https://www.instagram.com/attar_alii_uz/">@attar_alii_uz</a>\n\n'
-        f"<b>{contact_label}</b>\n"
-        "📞 <code>+998 93 199 59 10</code>"
+        f"<b>{contact_label}</b>"
     )

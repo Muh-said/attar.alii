@@ -23,6 +23,7 @@ from bot.business_hours import closed_message
 from bot.greetings import build_greeting_message, greeting_period
 from bot.geocoding import reverse_geocode
 from bot.keyboards import main_menu_keyboard, start_inline_keyboard
+from bot.keyboards import main_menu_keyboard, start_inline_keyboard, support_contact_keyboard
 from bot.main import InvalidInitData, api_admin_analytics, api_admin_create_product, api_admin_delete_product, api_admin_send_view_report, api_admin_update_product, api_admin_users, api_config, api_create_order, api_customer_addresses, api_new_products, api_profile, api_product_image, api_products, api_record_product_views, import_channel_product_message, import_forwarded_channel_product, normalize_phone, receive_order, save_and_notify_guest_order, save_and_notify_order, show_menu, validate_telegram_init_data, version_webapp_url
 from bot.main import _CHAT_REQUESTS, api_chat
 from bot.main import api_admin_settings
@@ -401,7 +402,10 @@ class TimeGreetingTests(unittest.TestCase):
         self.assertIn("Xayrli kun, &lt;Ali&gt;!", message)
         self.assertIn("https://t.me/Attar_sh_uz", message)
         self.assertIn("https://www.instagram.com/attar_alii_uz/", message)
-        self.assertIn("+998 93 199 59 10", message)
+        self.assertNotIn("+998 93 199 59 10", message)
+        support_button = support_contact_keyboard().inline_keyboard[0][0]
+        self.assertEqual(support_button.text, "@Attar_sh_uz")
+        self.assertEqual(support_button.url, "https://t.me/Attar_sh_uz")
 
     def test_greeting_supports_uzbek_cyrillic_and_english(self):
         now = datetime(2026, 12, 16, 9, 0, tzinfo=ZoneInfo("Asia/Tashkent"))
