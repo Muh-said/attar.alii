@@ -14,7 +14,7 @@ def admin_order_keyboard(order_id: str, *, click_payment: bool = False) -> Inlin
     ]
     if click_payment:
         rows.append([
-            InlineKeyboardButton(text="✅ To'lov tushdi", callback_data=f"pay:ok:{order_id}"),
-            InlineKeyboardButton(text="❌ To'lov bekor", callback_data=f"pay:no:{order_id}"),
+            InlineKeyboardButton(text="✅ To'lov to'g'ri", callback_data=f"pay:ok:{order_id}"),
+            InlineKeyboardButton(text="❌ Pul to'lanmagan", callback_data=f"pay:no:{order_id}"),
         ])
     return InlineKeyboardMarkup(inline_keyboard=rows)

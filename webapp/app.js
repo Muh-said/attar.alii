@@ -71,25 +71,25 @@
       method: "To'lov usuli", receipt: "Qabul qilganda", click: "Click orqali onlayn",
       check: "Click to'lovini tekshirish", pending: "Click ilovasida to'lovni yakunlang, qaytib shu tugmani bosing.",
       waiting: "To'lov hali tasdiqlanmadi. Click ilovasida yakunlab, yana tekshiring.", paid: "To'lov Click tomonidan tasdiqlandi.",
-      confirm: "To'lov tasdiqlandi", submitted: "Buyurtma yuborildi", underReview: "Buyurtma adminga yuborildi. To'lov tekshirilgach sizga xabar beramiz.",
+      confirm: "To'lovni tekshirish uchun yuborish", submitted: "Buyurtma yuborildi", underReview: "Buyurtma adminga yuborildi. To'lov Click ilovasida tekshirilgach sizga xabar beramiz.",
     },
     "Кириллча": {
       method: "Тўлов усули", receipt: "Қабул қилганда", click: "Click орқали онлайн",
       check: "Click тўловини текшириш", pending: "Click иловасида тўловни якунланг, қайтиб шу тугмани босинг.",
       waiting: "Тўлов ҳали тасдиқланмади. Click иловасида якунлаб, яна текширинг.", paid: "Тўлов Click томонидан тасдиқланди.",
-      confirm: "Тўлов тасдиқланди", submitted: "Буюртма юборилди", underReview: "Буюртма админга юборилди. Тўлов текширилгач хабар берамиз.",
+      confirm: "Тўловни текшириш учун юбориш", submitted: "Буюртма юборилди", underReview: "Буюртма админга юборилди. Click иловасида текширилгач хабар берамиз.",
     },
     Русский: {
       method: "Способ оплаты", receipt: "При получении", click: "Онлайн через Click",
       check: "Проверить оплату Click", pending: "Завершите оплату в Click и вернитесь, чтобы нажать эту же кнопку.",
       waiting: "Оплата ещё не подтверждена. Завершите её в Click и проверьте снова.", paid: "Оплата подтверждена Click.",
-      confirm: "Оплата подтверждена", submitted: "Заказ отправлен", underReview: "Заказ отправлен администратору. Мы сообщим после проверки оплаты.",
+      confirm: "Отправить оплату на проверку", submitted: "Заказ отправлен", underReview: "Заказ отправлен администратору. Мы сообщим после проверки оплаты в Click.",
     },
     English: {
       method: "Payment method", receipt: "On receipt", click: "Pay online with Click",
       check: "Check Click payment", pending: "Complete payment in Click, then return and press this same button.",
       waiting: "Payment is not confirmed yet. Finish it in Click, then check again.", paid: "Payment confirmed by Click.",
-      confirm: "Payment confirmed", submitted: "Order submitted", underReview: "Order sent to the administrator. We will notify you after payment is reviewed.",
+      confirm: "Send payment for review", submitted: "Order submitted", underReview: "Order sent to the administrator. We will notify you after the payment is checked in Click.",
     },
   };
   const paymentCopy = () => PAYMENT_COPY[state.lang] || PAYMENT_COPY["O'zbekcha"];
@@ -98,8 +98,8 @@
       summary: "Buyurtma tarkibi", products: "Mahsulotlar", delivery: "Yetkazib berish", customer: "Siz haqingizda",
       name: "Ism", phone: "Telefon raqam", address: "Ko'cha, mahalla va mo'ljal", house: "Uy yoki xonadon raqami",
       note: "Izoh (ixtiyoriy)", payment: "To'lov usuli", receipt: "Qabul qilganda to'lash", telegram: "Telegram orqali to'lash",
-      click: "Click orqali onlayn", confirm: "Buyurtmani tasdiqlash", bundle: "5 ta 10 ml + 6-chisi bepul",
-      successTitle: "Buyurtma qabul qilindi", successMessage: "Buyurtmangiz muvaffaqiyatli yuborildi.",
+      click: "Click orqali to'lash", confirm: "Buyurtmani tasdiqlash", bundle: "5 ta 10 ml + 6-chisi bepul",
+      successTitle: "Buyurtma qabul qilindi", successMessage: "Buyurtmangiz muvaffaqiyatli yuborildi.", clickSuccessMessage: "Buyurtmangiz qabul qilindi. Click to'lovi tekshirish uchun adminga yuborildi.",
       orderNumber: "Buyurtma raqami", home: "Asosiy", deliveryFree: "Bepul", pickup: "Olib ketish tanlandi",
       locationAction: "Joylashuvni yuborish", pickupAction: "Olib ketish", startOrder: "Buyurtma berish",
     },
@@ -108,7 +108,7 @@
       name: "Исм", phone: "Телефон рақам", address: "Кўча, маҳалла ва мўлжал", house: "Уй ёки хонадон рақами",
       note: "Изоҳ (ихтиёрий)", payment: "Тўлов усули", receipt: "Қабул қилганда тўлаш", telegram: "Telegram орқали тўлаш",
       click: "Click орқали онлайн", confirm: "Буюртмани тасдиқлаш", bundle: "5 та 10 мл + 6-чиси бепул",
-      successTitle: "Буюртма қабул қилинди", successMessage: "Буюртмангиз муваффақиятли юборилди.",
+      successTitle: "Буюртма қабул қилинди", successMessage: "Буюртмангиз муваффақиятли юборилди.", clickSuccessMessage: "Буюртмангиз қабул қилинди. Click тўлови текшириш учун админга юборилди.",
       orderNumber: "Буюртма рақами", home: "Асосий", deliveryFree: "Бепул", pickup: "Олиб кетиш танланди",
       locationAction: "Жойлашувни юбориш", pickupAction: "Олиб кетиш", startOrder: "Буюртма бериш",
     },
@@ -117,7 +117,7 @@
       name: "Имя", phone: "Номер телефона", address: "Улица, район и ориентир", house: "Дом или квартира",
       note: "Комментарий (необязательно)", payment: "Способ оплаты", receipt: "Оплата при получении", telegram: "Оплата через Telegram",
       click: "Онлайн через Click", confirm: "Подтвердить заказ", bundle: "5 ароматов по 10 мл + 6-й бесплатно",
-      successTitle: "Заказ принят", successMessage: "Ваш заказ успешно отправлен.",
+      successTitle: "Заказ принят", successMessage: "Ваш заказ успешно отправлен.", clickSuccessMessage: "Заказ принят и отправлен администратору для проверки оплаты в Click.",
       orderNumber: "Номер заказа", home: "Главная", deliveryFree: "Бесплатно", pickup: "Выбран самовывоз",
       locationAction: "Отправить геопозицию", pickupAction: "Самовывоз", startOrder: "Оформить заказ",
     },
@@ -126,7 +126,7 @@
       name: "Name", phone: "Phone number", address: "Street, district and landmark", house: "House or apartment",
       note: "Note (optional)", payment: "Payment method", receipt: "Pay on receipt", telegram: "Pay with Telegram",
       click: "Pay online with Click", confirm: "Confirm order", bundle: "5 × 10 ml + the 6th free",
-      successTitle: "Order received", successMessage: "Your order has been submitted successfully.",
+      successTitle: "Order received", successMessage: "Your order has been submitted successfully.", clickSuccessMessage: "Your order was received and sent to the administrator for Click payment review.",
       orderNumber: "Order reference", home: "Home", deliveryFree: "Free", pickup: "Pickup selected",
       locationAction: "Share location", pickupAction: "Pickup", startOrder: "Place order",
     },
@@ -294,7 +294,7 @@
     }
     if (seasonalFrame) cancelAnimationFrame(seasonalFrame);
     if (!canvas) return;
-    const enabled = activeSeason !== "summer";
+    const enabled = true;
     canvas.hidden = !enabled;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
@@ -305,10 +305,10 @@
 
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const ratio = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = Math.floor(window.innerWidth * ratio);
-    canvas.height = Math.floor(window.innerHeight * ratio);
-    canvas.style.width = `${window.innerWidth}px`;
-    canvas.style.height = `${window.innerHeight}px`;
+    const canvasWidth = canvas.clientWidth || window.innerWidth;
+    const canvasHeight = canvas.clientHeight || window.innerHeight;
+    canvas.width = Math.floor(canvasWidth * ratio);
+    canvas.height = Math.floor(canvasHeight * ratio);
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     const particles = Array.from({ length: reduced ? 30 : 75 }, (_, index) => {
       const style = SNOWFLAKE_STYLES[index % SNOWFLAKE_STYLES.length];
@@ -324,8 +324,8 @@
       };
     });
     const draw = () => {
-      const width = window.innerWidth;
-      const height = window.innerHeight;
+      const width = canvas.clientWidth || canvasWidth;
+      const height = canvas.clientHeight || canvasHeight;
       const navTop = height - 76;
       ctx.clearRect(0, 0, width, height);
       particles.forEach((particle) => {
@@ -390,9 +390,16 @@
           ctx.beginPath();
           ctx.ellipse(0, 0, particle.size * 1.5, particle.size * 0.65, 0, 0, Math.PI * 2);
           ctx.fill();
+        } else if (activeSeason === "spring") {
+          ctx.fillStyle = `rgba(220,151,168,${particle.opacity * 0.72})`;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, particle.size * 1.25, particle.size * 0.62, 0, 0, Math.PI * 2);
+          ctx.fill();
         } else {
-          ctx.fillStyle = "rgba(223,190,112,0.72)";
-          ctx.fillRect(-particle.size / 2, -particle.size / 2, particle.size, particle.size);
+          ctx.fillStyle = `rgba(225,177,74,${particle.opacity * 0.72})`;
+          ctx.beginPath();
+          ctx.arc(0, 0, particle.size * 0.72, 0, Math.PI * 2);
+          ctx.fill();
         }
         ctx.restore();
         if (!reduced) {
@@ -1125,7 +1132,7 @@
         || (state.paymentMethod === "click" && !state.clickPaymentEnabled);
       submitButton.textContent = state.pendingClickPayment
         ? (state.pendingClickPayment.submitted ? paymentCopy().submitted : paymentCopy().confirm)
-        : checkoutCopy().confirm;
+        : state.paymentMethod === "click" ? checkoutCopy().click : checkoutCopy().confirm;
     }
     const paymentStatus = document.getElementById("click-payment-status");
     const invoiceBlock = document.getElementById("click-payment-invoice");
@@ -1180,7 +1187,9 @@
     if (bottomBar) bottomBar.hidden = Boolean(state.checkoutSuccess);
     if (state.checkoutSuccess) {
       document.getElementById("checkout-success-title").textContent = checkoutCopy().successTitle;
-      document.getElementById("checkout-success-message").textContent = checkoutCopy().successMessage;
+      document.getElementById("checkout-success-message").textContent = state.paymentMethod === "click"
+        ? checkoutCopy().clickSuccessMessage
+        : checkoutCopy().successMessage;
       document.getElementById("checkout-order-reference-label").textContent = checkoutCopy().orderNumber;
       document.getElementById("checkout-order-reference").textContent = state.checkoutSuccess.orderId || "";
       document.getElementById("btn-checkout-home").textContent = checkoutCopy().home;
@@ -2073,7 +2082,7 @@
     set("btn-go-checkout", checkoutCopy().startOrder);
     set("btn-submit-order", state.pendingClickPayment
       ? (state.pendingClickPayment.submitted ? paymentCopy().submitted : paymentCopy().confirm)
-      : checkoutCopy().confirm);
+      : state.paymentMethod === "click" ? checkoutCopy().click : checkoutCopy().confirm);
     set("checkout-summary-title", checkoutCopy().summary);
     set("checkout-subtotal-label", checkoutCopy().products);
     set("checkout-delivery-label", checkoutCopy().delivery);

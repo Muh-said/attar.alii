@@ -16,6 +16,7 @@
   </head>
   <body>
     <div class="app-viewport">
+      <canvas id="snow-canvas" class="seasonal-canvas" aria-hidden="true"></canvas>
       <header class="app-global-header" id="app-global-header" hidden>
         <a class="global-brand" href="#home" aria-label="AttarAli — bosh sahifa" data-target="screen-home">
           <img src="/assets/logo.webp" onerror="this.src='/assets/logo.jpg'" alt="" class="global-brand-mark">
@@ -81,8 +82,8 @@
           <div class="hero-banner" id="hero-banner-cta">
             <div class="hero-banner-copy">
               <span class="editorial-index hero-index">ATTAR ALII · № 00</span>
-              <h2 class="brand-serif hero-banner-title">Attarlar nabori</h2>
-              <p class="hero-banner-sub">5 ta 10 ml tanlang — 6-chisi tekin!</p>
+              <h2 class="brand-serif hero-banner-title">O'zingizga mos iforlar to'plami</h2>
+              <p class="hero-banner-sub">5 ta sevimli 10 ml iforni tanlang, 6-chisi bizdan sovg'a!</p>
               <p class="hero-bundle-summary">5 ta 10 ml + 6-chisi bepul</p>
               <div class="hero-actions">
                 <button type="button" class="btn-gold-pill hero-primary" id="btn-open-nabor">Nabor yig'ish</button>
@@ -90,6 +91,12 @@
               </div>
             </div>
             <div class="hero-products" id="hero-products" aria-label="Nabor uchun namuna atirlar"></div>
+          </div>
+
+          <div class="category-chips" id="home-category-chips">
+            <button type="button" class="chip active" data-category="all">Hammaga</button>
+            <button type="button" class="chip" data-category="men">Erkaklar</button>
+            <button type="button" class="chip" data-category="women">Ayollar</button>
           </div>
 
           <section class="seasonal-promo" id="seasonal-promo" hidden aria-label="Mavsumga mos atirlar">
@@ -108,11 +115,6 @@
 
           <div class="section-row home-collection-heading">
             <div><span class="editorial-index" id="home-collection-index">№ 02 · IFORLAR OLAMI</span><h3 class="section-title">To'plamlar</h3></div>
-          </div>
-          <div class="category-chips" id="home-category-chips">
-            <button type="button" class="chip active" data-category="all">Hammaga</button>
-            <button type="button" class="chip" data-category="men">Erkaklar</button>
-            <button type="button" class="chip" data-category="women">Ayollar</button>
           </div>
         </div>
       </section>
@@ -264,35 +266,12 @@
 
         <div class="screen-scroll checkout-scroll" id="checkout-scroll">
           <form id="checkout-form" class="checkout-form">
-            <section class="checkout-summary-card" aria-labelledby="checkout-summary-title">
-              <div class="checkout-section-heading">
-                <span class="editorial-index">ATTAR ALI</span>
-                <h2 id="checkout-summary-title">Buyurtma tarkibi</h2>
-              </div>
-              <div class="checkout-items" id="checkout-items" aria-label="Buyurtma tarkibi"></div>
-              <p class="checkout-bundle-note" id="checkout-bundle-note" hidden></p>
-              <div class="checkout-breakdown">
-                <div><span id="checkout-subtotal-label">Mahsulotlar</span><strong id="checkout-subtotal">0 so'm</strong></div>
-                <div><span id="checkout-delivery-label">Yetkazib berish</span><strong id="checkout-delivery-fee">0 so'm</strong></div>
-                <div class="checkout-total-row"><strong id="checkout-total-label">Jami</strong><strong id="checkout-total-price">0 so'm</strong></div>
-              </div>
-            </section>
-
             <fieldset class="checkout-fields" id="checkout-fields">
               <legend class="checkout-section-title" id="checkout-customer-title">Siz haqingizda</legend>
-              <label class="checkout-field">
-                <span id="checkout-name-label">Ism</span>
-                <input type="text" id="order-name" class="pill-input" autocomplete="name" maxlength="80" required>
-              </label>
-              <label class="checkout-field">
-                <span id="checkout-phone-label">Telefon raqam</span>
-                <input type="tel" id="order-phone" class="pill-input" autocomplete="tel" inputmode="tel" placeholder="+998 90 123 45 67" pattern="\+998 [0-9]{2} [0-9]{3} [0-9]{2} [0-9]{2}" required>
-              </label>
-
               <div class="checkout-subsection">
                 <span class="checkout-section-title" id="checkout-delivery-title">Yetkazib berish</span>
                 <div class="delivery-choice-row">
-                  <button type="button" class="chip active" id="btn-delivery-location" aria-pressed="true">Yetkazib berish</button>
+                  <button type="button" class="chip active" id="btn-delivery-location" aria-pressed="true">Joylashuvni yuborish</button>
                   <button type="button" class="chip" id="btn-delivery-pickup" aria-pressed="false">Olib ketish</button>
                 </div>
                 <div class="input-group" id="saved-address-options" hidden>
@@ -314,6 +293,29 @@
               <label class="checkout-field">
                 <span id="checkout-note-label">Izoh (ixtiyoriy)</span>
                 <textarea id="order-note" class="pill-input checkout-note-input" maxlength="300" rows="2"></textarea>
+              </label>
+
+              <section class="checkout-summary-card" aria-labelledby="checkout-summary-title">
+                <div class="checkout-section-heading">
+                  <span class="editorial-index">ATTAR ALI</span>
+                  <h2 id="checkout-summary-title">Buyurtma tarkibi</h2>
+                </div>
+                <div class="checkout-items" id="checkout-items" aria-label="Buyurtma tarkibi"></div>
+                <p class="checkout-bundle-note" id="checkout-bundle-note" hidden></p>
+                <div class="checkout-breakdown">
+                  <div><span id="checkout-subtotal-label">Mahsulotlar</span><strong id="checkout-subtotal">0 so'm</strong></div>
+                  <div><span id="checkout-delivery-label">Yetkazib berish</span><strong id="checkout-delivery-fee">0 so'm</strong></div>
+                  <div class="checkout-total-row"><strong id="checkout-total-label">Jami</strong><strong id="checkout-total-price">0 so'm</strong></div>
+                </div>
+              </section>
+
+              <label class="checkout-field">
+                <span id="checkout-name-label">Ism</span>
+                <input type="text" id="order-name" class="pill-input" autocomplete="name" maxlength="80" required>
+              </label>
+              <label class="checkout-field">
+                <span id="checkout-phone-label">Telefon raqam</span>
+                <input type="tel" id="order-phone" class="pill-input" autocomplete="tel" inputmode="tel" placeholder="+998 90 123 45 67" pattern="\\+998 [0-9]{2} [0-9]{3} [0-9]{2} [0-9]{2}" required>
               </label>
 
               <fieldset class="payment-methods" id="payment-methods">
@@ -484,9 +486,9 @@
             <h2 class="brand-serif">Nabor yig'ish (5+1)</h2>
             <button type="button" class="modal-close" data-close="modal-nabor">✕</button>
           </div>
-          <p class="modal-sub" id="nabor-counter">5 ta 10 ml tanlang, 6-chisi tekin! (0 / 6)</p>
+          <p class="modal-sub" id="nabor-counter">5 ta sevimli iforingizni tanlang, 6-chisini sovg'a qilamiz. (0 / 6)</p>
           <div class="nabor-grid" id="nabor-grid"></div>
-          <button type="button" class="btn-gold-pill full-width" id="btn-nabor-add">Naborni savatga qo'shish</button>
+            <button type="button" class="btn-gold-pill full-width" id="btn-nabor-add">To'plamni savatga qo'shish</button>
         </div>
       </div>
 

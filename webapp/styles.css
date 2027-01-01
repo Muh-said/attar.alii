@@ -71,6 +71,32 @@ body {
   overscroll-behavior-x: none;
 }
 
+.seasonal-canvas {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  opacity: 0.48;
+}
+
+html[data-season="winter"] .app-viewport {
+  background-image: linear-gradient(155deg, color-mix(in srgb, #dcecf0 72%, var(--bg)), var(--bg) 58%, color-mix(in srgb, #dce3f0 55%, var(--bg)));
+}
+
+html[data-season="spring"] .app-viewport {
+  background-image: linear-gradient(145deg, color-mix(in srgb, #dcebd9 70%, var(--bg)), var(--bg) 58%, color-mix(in srgb, #f0dce2 54%, var(--bg)));
+}
+
+html[data-season="summer"] .app-viewport {
+  background-image: linear-gradient(145deg, color-mix(in srgb, #f3e5b6 68%, var(--bg)), var(--bg) 58%, color-mix(in srgb, #dce9c8 55%, var(--bg)));
+}
+
+html[data-season="autumn"] .app-viewport {
+  background-image: linear-gradient(145deg, color-mix(in srgb, #efd8bf 68%, var(--bg)), var(--bg) 58%, color-mix(in srgb, #ebd8d1 55%, var(--bg)));
+}
+
 .brand-serif {
   font-family: "Cormorant Garamond", Georgia, serif;
   letter-spacing: 0.04em;
@@ -2059,4 +2085,133 @@ button {
   .detail-purchase-info { flex: 1 1 100%; display: flex; align-items: center; justify-content: space-between; }
   .product-purchase-actions { width: 100%; }
   .product-purchase-actions button { flex: 1 1 0; }
+}
+
+#home-category-chips {
+  margin: 14px 0 22px;
+}
+
+.hero-banner-title {
+  max-width: 14ch;
+  line-height: 0.98;
+  overflow-wrap: anywhere;
+}
+
+.quick-add-btn {
+  width: 44px;
+  height: 44px;
+  flex-basis: 44px;
+}
+
+.nav-item.active::before {
+  display: none;
+}
+
+.checkout-form {
+  gap: 18px;
+}
+
+#checkout-customer-title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+
+.checkout-summary-card {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.checkout-section-heading .editorial-index {
+  display: none;
+}
+
+.checkout-section-heading h2 {
+  font-family: inherit;
+  font-size: 14px;
+}
+
+.checkout-item {
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding: 8px 0;
+  border: 0;
+}
+
+.checkout-item img {
+  display: none;
+}
+
+.checkout-breakdown {
+  gap: 0;
+  padding-top: 8px;
+  border-top: 0;
+}
+
+.checkout-breakdown > div:not(.checkout-total-row) {
+  display: none;
+}
+
+.checkout-breakdown .checkout-total-row {
+  padding: 10px 0;
+  font-size: 21px;
+}
+
+.checkout-breakdown .checkout-total-row strong:last-child {
+  color: var(--text);
+  font-size: 21px;
+}
+
+.delivery-choice-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+
+#btn-delivery-location,
+#btn-delivery-pickup {
+  min-height: 48px;
+}
+
+#btn-delivery-location {
+  border-color: transparent;
+  background: var(--gold-grad);
+  color: var(--gold-text);
+}
+
+#btn-delivery-pickup {
+  padding-inline: 14px;
+}
+
+.click-invoice.click-card-number {
+  min-height: 74px;
+  padding: 14px 16px;
+  border-radius: 14px;
+}
+
+.click-invoice-copy {
+  min-height: 44px;
+}
+
+.qty-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+}
+
+#cart-list .list-card {
+  min-height: 92px;
+  border-radius: 14px;
+  padding: 12px;
+}
+
+#cart-list .list-card-img {
+  width: 68px;
+  height: 68px;
+  border-radius: 10px;
 }

@@ -1815,7 +1815,7 @@ async def admin_review_click_order(callback: Any, bot: Bot, database_path: Path)
             click_order, telegram_id, click_order.customer_name, payment_confirmed=True
         )
         customer_messages = {
-            "uz": "To'lovingiz tasdiqlandi, mahsulotingiz yo'lga chiqdi.",
+            "uz": "Buyurtmangiz yo'lga chiqdi.",
             "uz-Cyrl": "Тўловингиз тасдиқланди, маҳсулотингиз йўлга чиқди.",
             "ru": "Оплата подтверждена, ваш товар отправлен.",
             "en": "Your payment is confirmed and your order is on its way.",
@@ -1823,7 +1823,7 @@ async def admin_review_click_order(callback: Any, bot: Bot, database_path: Path)
         }
     else:
         customer_messages = {
-            "uz": "To'lov tasdiqlanmadi, buyurtmangiz qabul qilinmadi.",
+            "uz": "Pul to'lamadingiz. Buyurtmangiz qabul qilinmadi.",
             "uz-Cyrl": "Тўлов тасдиқланмади, буюртмангиз қабул қилинмади.",
             "ru": "Оплата не подтверждена, ваш заказ не принят.",
             "en": "Your payment was not confirmed, so the order was not accepted.",
