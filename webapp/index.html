@@ -177,6 +177,20 @@
               <h2 class="detail-section-title">Xususiyatlari</h2>
               <div id="detail-metrics"></div>
             </section>
+            <section class="detail-data-section" id="detail-suitability" hidden>
+              <span class="editorial-index" id="detail-suitability-kicker">MOS KELADI</span>
+              <h2 class="detail-section-title" id="detail-suitability-title">Fasl va tadbirlar</h2>
+              <div class="detail-suitability-groups">
+                <div class="detail-suitability-group" id="detail-season-group" hidden>
+                  <h3 id="detail-season-heading">Fasllar</h3>
+                  <div class="detail-suitability-tags" id="detail-season-tags"></div>
+                </div>
+                <div class="detail-suitability-group" id="detail-event-group" hidden>
+                  <h3 id="detail-event-heading">Tadbirlar</h3>
+                  <div class="detail-suitability-tags" id="detail-event-tags"></div>
+                </div>
+              </div>
+            </section>
             <section class="detail-data-section" id="detail-similar-section" hidden>
               <div class="section-row"><div><span class="editorial-index">№ 04 · O'XSHASH IFORLAR</span><h2 class="detail-section-title">O'xshash atirlar</h2></div></div>
               <div class="product-grid-2" id="detail-similar-products"></div>
@@ -545,10 +559,10 @@
             </div>
             <input type="hidden" id="admin-prod-img" value="/assets/products/14.webp">
             <textarea id="admin-prod-desc" class="pill-input" rows="2" placeholder="Izoh (hid notalari)"></textarea>
-                        <fieldset class="admin-season-tags">
-                          <legend>Fasl va bayram teglari</legend>
-                          <div id="admin-product-season-tags"></div>
-                        </fieldset>
+            <fieldset class="admin-season-tags">
+              <legend>Qaysi fasl va tadbirlarga mos?</legend>
+              <div id="admin-product-season-tags"></div>
+            </fieldset>
             <div class="admin-volumes">
               <p class="selector-label">Mavjud hajmlar va narxlar (so'm):</p>
               <div class="admin-vol-row"><label><input type="checkbox" class="adm-vol-chk" value="10" checked> 10 ml</label><input type="number" class="pill-input adm-vol-price" data-ml="10" placeholder="Narxi" value="120000"></div>

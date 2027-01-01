@@ -872,6 +872,37 @@
     return state.selectedProduct.prices?.[state.selectedMl] || getMinPrice(state.selectedProduct);
   };
 
+  const updateDetailSuitability = (product) => {
+    const tags = Array.isArray(product.season_tags) ? product.season_tags : [];
+    const seasons = new Set(["winter", "spring", "summer", "autumn"]);
+    const seasonTags = tags.filter((tag) => seasons.has(tag));
+    const eventTags = tags.filter((tag) => !seasons.has(tag) && SEASON_LABELS[tag]);
+    const copy = {
+      "O'zbekcha": { kicker: "MOS KELADI", title: "Fasl va tadbirlar", seasons: "Fasllar", events: "Tadbirlar" },
+      "Кириллча": { kicker: "МОС КЕЛАДИ", title: "Фасл ва тадбирлар", seasons: "Фасллар", events: "Тадбирлар" },
+      Русский: { kicker: "ПОДХОДИТ", title: "Сезон и события", seasons: "Сезоны", events: "События" },
+      English: { kicker: "SUITABLE FOR", title: "Seasons and occasions", seasons: "Seasons", events: "Occasions" },
+      中文: { kicker: "适用场合", title: "季节与场合", seasons: "季节", events: "节日与活动" },
+    }[state.lang] || { kicker: "MOS KELADI", title: "Fasl va tadbirlar", seasons: "Fasllar", events: "Tadbirlar" };
+    const renderTags = (container, values) => container.replaceChildren(...values.map((tag) => {
+      const chip = document.createElement("span");
+      chip.className = "detail-suitability-tag";
+      chip.textContent = seasonLabel(tag);
+      return chip;
+    }));
+    const seasonGroup = document.getElementById("detail-season-group");
+    const eventGroup = document.getElementById("detail-event-group");
+    renderTags(document.getElementById("detail-season-tags"), seasonTags);
+    renderTags(document.getElementById("detail-event-tags"), eventTags);
+    seasonGroup.hidden = seasonTags.length === 0;
+    eventGroup.hidden = eventTags.length === 0;
+    document.getElementById("detail-suitability-kicker").textContent = copy.kicker;
+    document.getElementById("detail-suitability-title").textContent = copy.title;
+    document.getElementById("detail-season-heading").textContent = copy.seasons;
+    document.getElementById("detail-event-heading").textContent = copy.events;
+    document.getElementById("detail-suitability").hidden = seasonTags.length + eventTags.length === 0;
+  };
+
   const updateDetailUI = () => {
     const p = state.selectedProduct;
     if (!p) return;
@@ -881,6 +912,7 @@
     document.getElementById("detail-sticky-title").textContent = p.name;
     document.getElementById("detail-breadcrumb-name").textContent = p.name;
     document.getElementById("detail-desc").textContent = p.description;
+    updateDetailSuitability(p);
     document.getElementById("detail-selected-volume").textContent = `${state.selectedMl} ml`;
     document.getElementById("detail-price").textContent = formatPrice(calcDetailPrice());
     document.getElementById("btn-add-to-cart").disabled = Boolean(state.pendingClickPayment);
@@ -1315,14 +1347,31 @@
   const renderAdminSeasonTagChoices = () => {
     const container = document.getElementById("admin-product-season-tags");
     if (!container) return;
-    const tags = SEASON_KEYS.filter((key) => key !== "auto");
-    container.replaceChildren(...tags.map((key) => {
-      const label = document.createElement("label");
-      const input = document.createElement("input");
-      input.type = "checkbox";
-      input.value = key;
-      label.append(input, document.createTextNode(seasonLabel(key)));
-      return label;
+    const seasons = ["winter", "spring", "summer", "autumn"];
+    const events = SEASON_KEYS.filter((key) => key !== "auto" && !seasons.includes(key));
+    const groupTitles = {
+      "O'zbekcha": ["Fasllar", "Bayram va tadbirlar"],
+      "Кириллча": ["Фасллар", "Байрам ва тадбирлар"],
+      Русский: ["Сезоны", "Праздники и события"],
+      English: ["Seasons", "Occasions"],
+      中文: ["季节", "节日与活动"],
+    }[state.lang] || ["Fasllar", "Bayram va tadbirlar"];
+    const groups = [
+      { title: groupTitles[0], tags: seasons },
+      { title: groupTitles[1], tags: events },
+    ];
+    container.replaceChildren(...groups.flatMap(({ title, tags }) => {
+      const heading = document.createElement("strong");
+      heading.className = "admin-season-group-title";
+      heading.textContent = title;
+      return [heading, ...tags.map((key) => {
+        const label = document.createElement("label");
+        const input = document.createElement("input");
+        input.type = "checkbox";
+        input.value = key;
+        label.append(input, document.createTextNode(seasonLabel(key)));
+        return label;
+      })];
     }));
   };
 
