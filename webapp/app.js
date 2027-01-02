@@ -1057,44 +1057,8 @@
   };
 
   const renderCheckout = () => {
-    const itemsEl = document.getElementById("checkout-items");
-    if (itemsEl) {
-      itemsEl.replaceChildren();
-      state.cart.forEach((item) => {
-        const row = document.createElement("div");
-        row.className = "checkout-item";
-        const image = document.createElement("img");
-        image.src = item.image || "";
-        image.alt = "";
-        image.loading = "lazy";
-        const copy = document.createElement("div");
-        copy.className = "checkout-item-copy";
-        const name = document.createElement("strong");
-        name.textContent = item.name;
-        const details = document.createElement("span");
-        details.textContent = `${item.type === "nabor" ? tr("nabor", "Nabor 5+1") : `${item.ml} ml`} × ${item.qty}`;
-        const amount = document.createElement("strong");
-        amount.className = "checkout-item-price";
-        amount.textContent = formatPrice(item.unitPrice * item.qty);
-        copy.append(name, details);
-        row.append(image, copy, amount);
-        itemsEl.appendChild(row);
-      });
-    }
-    const total = getCartTotal();
-    const bundleNote = document.getElementById("checkout-bundle-note");
-    if (bundleNote) {
-      bundleNote.hidden = !state.cart.some((item) => item.type === "nabor");
-      bundleNote.textContent = checkoutCopy().bundle;
-    }
-    ["checkout-subtotal", "checkout-total-price", "checkout-sticky-total"].forEach((id) => {
-      const element = document.getElementById(id);
-      if (element) element.textContent = formatPrice(total);
-    });
-    const deliveryLabel = document.getElementById("checkout-delivery-label");
-    if (deliveryLabel) deliveryLabel.textContent = state.deliveryMode === "location" ? checkoutCopy().delivery : checkoutCopy().pickup;
-    const deliveryFee = document.getElementById("checkout-delivery-fee");
-    if (deliveryFee) deliveryFee.textContent = checkoutCopy().deliveryFree;
+    const stickyTotal = document.getElementById("checkout-sticky-total");
+    if (stickyTotal) stickyTotal.textContent = formatPrice(getCartTotal());
 
     const submitButton = document.getElementById("btn-submit-order");
     const paymentOptions = {
@@ -1138,6 +1102,7 @@
     const houseInput = document.getElementById("order-house-number");
     const savedGroup = document.getElementById("saved-address-options");
     const savedSelect = document.getElementById("saved-address-select");
+    const delivery = state.deliveryMode === "location";
     const savedAddress = state.savedAddresses.find(
       (address) => String(address.id) === String(state.deliveryCoordinates?.savedId || "")
     );
@@ -2049,10 +2014,6 @@
     set("btn-submit-order", state.pendingClickPayment
       ? (state.pendingClickPayment.submitted ? paymentCopy().submitted : paymentCopy().confirm)
       : state.paymentMethod === "click" ? paymentCopy().markPaid : checkoutCopy().confirm);
-    set("checkout-summary-title", checkoutCopy().summary);
-    set("checkout-subtotal-label", checkoutCopy().products);
-    set("checkout-delivery-label", checkoutCopy().delivery);
-    set("checkout-total-label", t.total);
     set("checkout-sticky-label", t.total);
     set("checkout-customer-title", checkoutCopy().customer);
     set("checkout-delivery-title", checkoutCopy().delivery);

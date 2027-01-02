@@ -1862,7 +1862,7 @@ button {
   flex: 0 0 auto;
   margin: 0 -2px 18px;
   padding: 8px 2px 0;
-  background: var(--bg);
+  background: transparent;
 }
 
 .search-box {
@@ -1963,7 +1963,7 @@ button {
   justify-content: center;
   overflow: hidden;
   border: 1px solid rgba(201, 158, 72, 0.18);
-  border-radius: 3px;
+  border-radius: 10px;
   background: linear-gradient(145deg, #f3eee4, #d9d0c1);
 }
 
@@ -1990,7 +1990,7 @@ button {
 .product-card-img-wrap {
   aspect-ratio: 0.9;
   margin-bottom: 10px;
-  border-radius: 3px;
+  border-radius: 12px;
   background: #eee9df;
 }
 
