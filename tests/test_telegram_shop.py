@@ -449,7 +449,6 @@ class AdminNotificationTests(unittest.IsolatedAsyncioTestCase):
         map_button = next(button for row in keyboard.inline_keyboard for button in row if button.url)
         self.assertEqual(map_button.url, "https://www.google.com/maps/search/?api=1&query=41.3,69.2")
 
-
 class WebProductApiTests(unittest.IsolatedAsyncioTestCase):
     async def test_new_products_are_server_filtered_for_60_days_and_remain_in_catalog(self):
         with TemporaryDirectory() as temp_dir:
@@ -1800,6 +1799,23 @@ class AdminNotificationTests(unittest.IsolatedAsyncioTestCase):
         caption = bot.send_photo.await_args.kwargs["caption"]
         self.assertIn("tg://user?id=123", caption)
         self.assertIn("ID <code>123</code>", caption)
+
+    async def test_delivery_notification_uses_customer_address_when_coordinates_are_missing(self):
+        order = build_order({
+            "items": [{"id": "gaba", "size_ml": 20, "quantity": 1}],
+            "name": "Ali", "phone": "+998901234567", "fulfillment": "delivery",
+            "address": "Toshkent, Chilonzor 10", "note": "",
+        }, products=PRODUCTS)
+        bot = AsyncMock()
+
+        await notify_admin(bot, "9001", "ORDER4", order, 42)
+
+        keyboard = bot.send_photo.await_args.kwargs["reply_markup"]
+        map_button = next(button for row in keyboard.inline_keyboard for button in row if button.url)
+        self.assertEqual(
+            map_button.url,
+            "https://www.google.com/maps/search/?api=1&query=Toshkent%2C+Chilonzor+10",
+        )
 
     async def test_click_order_has_only_payment_review_buttons(self):
         order = build_order({

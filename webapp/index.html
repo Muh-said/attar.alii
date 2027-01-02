@@ -10,9 +10,9 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/assets/styles.css?v=checkout-refresh-2">
+    <link rel="stylesheet" href="/assets/styles.css?v=storefront-ux-1">
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
-    <script src="/assets/app.js?v=click-card-transfer-1" defer></script>
+    <script src="/assets/app.js?v=order-receipt-1" defer></script>
   </head>
   <body>
     <div class="app-viewport">
@@ -22,15 +22,21 @@
           <img src="/assets/logo.webp" onerror="this.src='/assets/logo.jpg'" alt="" class="global-brand-mark">
           <span class="brand-serif">AttarAli</span>
         </a>
-        <label class="language-control" aria-label="Tilni tanlang">
-          <span class="language-control-label">Til</span>
-          <select id="header-language" aria-label="Tilni tanlang">
-            <option value="O'zbekcha">UZ</option>
-            <option value="Кириллча">ЎЗ</option>
-            <option value="Русский">RU</option>
-            <option value="English">EN</option>
-          </select>
-        </label>
+        <div class="header-controls">
+          <label class="language-control" aria-label="Tilni tanlang">
+            <span class="language-control-label">Til</span>
+            <select id="header-language" aria-label="Tilni tanlang">
+              <option value="O'zbekcha">UZ</option>
+              <option value="Кириллча">ЎЗ</option>
+              <option value="Русский">RU</option>
+              <option value="English">EN</option>
+            </select>
+          </label>
+          <button type="button" class="header-theme-toggle" id="header-theme-toggle" aria-label="Tun rejimini yoqish" title="Tun rejimini yoqish">
+            <svg class="theme-icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg>
+            <svg class="theme-icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.4 15.2A8.5 8.5 0 0 1 8.8 3.6 8.6 8.6 0 1 0 20.4 15.2Z"/></svg>
+          </button>
+        </div>
       </header>
 
       <!-- 01 SPLASH SCREEN -->
@@ -113,9 +119,6 @@
           </div>
           <div class="product-grid-2" id="home-popular-grid"></div>
 
-          <div class="section-row home-collection-heading">
-            <div><span class="editorial-index" id="home-collection-index">№ 02 · IFORLAR OLAMI</span><h3 class="section-title">To'plamlar</h3></div>
-          </div>
         </div>
       </section>
 
@@ -328,6 +331,16 @@
             <h2 id="checkout-success-title">Buyurtma qabul qilindi</h2>
             <p id="checkout-success-message">Buyurtmangiz muvaffaqiyatli yuborildi.</p>
             <p class="checkout-success-reference"><span id="checkout-order-reference-label">Buyurtma raqami</span><strong id="checkout-order-reference"></strong></p>
+            <div class="order-receipt" id="order-receipt">
+              <div class="receipt-heading"><span class="editorial-index">ATTAR ALI</span><strong id="receipt-title">Xarid cheki</strong></div>
+              <div class="receipt-meta"><span id="receipt-date-label">Sana</span><strong id="receipt-date"></strong></div>
+              <div class="receipt-items" id="receipt-items"></div>
+              <div class="receipt-details">
+                <div><span id="receipt-delivery-label">Yetkazib berish</span><strong id="receipt-delivery"></strong></div>
+                <div><span id="receipt-payment-label">To'lov usuli</span><strong id="receipt-payment"></strong></div>
+              </div>
+              <div class="receipt-total"><span id="receipt-total-label">Jami</span><strong id="receipt-total"></strong></div>
+            </div>
             <button type="button" class="btn-outline-pill full-width" id="btn-checkout-home">Asosiy</button>
           </section>
         </div>

@@ -3,6 +3,7 @@ import json
 import logging
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlencode
 
 from aiogram import Bot
 from aiogram.types import (
@@ -187,6 +188,11 @@ def _order_keyboard(order_id: str, order: Order) -> InlineKeyboardMarkup:
             rows.append([InlineKeyboardButton(
                 text="Google Maps'da ochish",
                 url=f"https://www.google.com/maps/dir/?api=1&destination={order.lat},{order.lng}",
+            )])
+        elif order.address:
+            rows.append([InlineKeyboardButton(
+                text="Google Maps'da ochish",
+                url=f"https://www.google.com/maps/search/?{urlencode({'api': '1', 'query': order.address})}",
             )])
     rows.append([InlineKeyboardButton(text="Bekor qilish", callback_data=f"delivery:cancel:{order_id}")])
     return InlineKeyboardMarkup(inline_keyboard=rows)

@@ -132,6 +132,12 @@
     },
   };
   const checkoutCopy = () => CHECKOUT_COPY[state.lang] || CHECKOUT_COPY["O'zbekcha"];
+  const RECEIPT_COPY = {
+    "O'zbekcha": { title: "Xarid cheki", date: "Sana", delivery: "Yetkazib berish", payment: "To'lov usuli", total: "Jami", free: "Bepul yetkazib berish", onReceipt: "Qabul qilganda", click: "Click orqali" },
+    "Кириллча": { title: "Харид чеки", date: "Сана", delivery: "Етказиб бериш", payment: "Тўлов усули", total: "Жами", free: "Бепул етказиб бериш", onReceipt: "Қабул қилганда", click: "Click орқали" },
+    Русский: { title: "Чек заказа", date: "Дата", delivery: "Доставка", payment: "Способ оплаты", total: "Итого", free: "Бесплатная доставка", onReceipt: "При получении", click: "Через Click" },
+    English: { title: "Order receipt", date: "Date", delivery: "Delivery", payment: "Payment", total: "Total", free: "Free delivery", onReceipt: "On receipt", click: "Via Click" },
+  };
 
   const productDetailTemplate = (size) => `<button type="button" data-detail-size="${size}">${size} ml</button>`;
   const updateProductDetailAvailability = (isAvailable) => {
@@ -216,6 +222,15 @@
       button.classList.toggle("active", button.dataset.themeMode === state.themeMode);
       button.setAttribute("aria-pressed", String(button.dataset.themeMode === state.themeMode));
     });
+    const themeToggle = document.getElementById("header-theme-toggle");
+    if (themeToggle) {
+      const label = theme === "dark"
+        ? { "O'zbekcha": "Kun rejimini yoqish", "Кириллча": "Кун режимини ёқиш", Русский: "Включить дневную тему", English: "Switch to light theme" }
+        : { "O'zbekcha": "Tun rejimini yoqish", "Кириллча": "Тун режимини ёқиш", Русский: "Включить ночную тему", English: "Switch to dark theme" };
+      themeToggle.setAttribute("aria-label", label[state.lang] || label["O'zbekcha"]);
+      themeToggle.title = label[state.lang] || label["O'zbekcha"];
+      themeToggle.dataset.activeTheme = theme;
+    }
   };
 
   const setThemeMode = (mode) => {
@@ -319,6 +334,8 @@
         speed: 0.2 + Math.random() * 0.7,
         drift: (Math.random() - 0.5) * 0.45,
         angle: Math.random() * Math.PI * 2,
+        shape: Math.random() < 0.42 ? "broad" : "slender",
+        hue: Math.random(),
         ...style,
         opacity: 0.58 + Math.random() * 0.36,
       };
@@ -386,19 +403,63 @@
             ctx.fill();
           }
         } else if (activeSeason === "autumn") {
-          ctx.fillStyle = "rgba(194,126,56,0.55)";
+          const leafLength = particle.size * (particle.shape === "broad" ? 2.5 : 2);
+          const leafWidth = particle.size * (particle.shape === "broad" ? 1.45 : 0.82);
+          const colors = ["194,91,49", "205,131,49", "157,77,53"];
+          ctx.fillStyle = `rgba(${colors[Math.floor(particle.hue * colors.length)]},${particle.opacity * 0.86})`;
+          ctx.strokeStyle = "rgba(105,65,38,0.55)";
+          ctx.lineWidth = Math.max(0.55, particle.size * 0.12);
           ctx.beginPath();
-          ctx.ellipse(0, 0, particle.size * 1.5, particle.size * 0.65, 0, 0, Math.PI * 2);
+          ctx.moveTo(-leafLength / 2, 0);
+          ctx.quadraticCurveTo(-leafLength * 0.18, -leafWidth, leafLength / 2, 0);
+          ctx.quadraticCurveTo(-leafLength * 0.18, leafWidth, -leafLength / 2, 0);
           ctx.fill();
-        } else if (activeSeason === "spring") {
-          ctx.fillStyle = `rgba(220,151,168,${particle.opacity * 0.72})`;
           ctx.beginPath();
-          ctx.ellipse(0, 0, particle.size * 1.25, particle.size * 0.62, 0, 0, Math.PI * 2);
+          ctx.moveTo(-leafLength / 2, 0);
+          ctx.lineTo(leafLength / 2, 0);
+          ctx.stroke();
+        } else if (activeSeason === "spring") {
+          const petalCount = particle.shape === "broad" ? 5 : 4;
+          ctx.fillStyle = `rgba(${particle.hue > 0.5 ? "220,151,168" : "244,205,133"},${particle.opacity * 0.72})`;
+          for (let petal = 0; petal < petalCount; petal += 1) {
+            ctx.save();
+            ctx.rotate((Math.PI * 2 * petal) / petalCount);
+            ctx.beginPath();
+            ctx.ellipse(0, -particle.size * 0.58, particle.size * 0.42, particle.size * 0.82, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+        } else if (activeSeason === "summer") {
+          const rayCount = particle.shape === "broad" ? 8 : 4;
+          ctx.strokeStyle = `rgba(222,166,60,${particle.opacity * 0.76})`;
+          ctx.lineWidth = Math.max(0.7, particle.size * 0.22);
+          ctx.lineCap = "round";
+          for (let ray = 0; ray < rayCount; ray += 1) {
+            ctx.save();
+            ctx.rotate((Math.PI * 2 * ray) / rayCount);
+            ctx.beginPath();
+            ctx.moveTo(0, particle.size * 0.38);
+            ctx.lineTo(0, particle.size * (particle.shape === "broad" ? 1.05 : 0.82));
+            ctx.stroke();
+            ctx.restore();
+          }
+          ctx.fillStyle = `rgba(239,196,94,${particle.opacity})`;
+          ctx.beginPath();
+          ctx.arc(0, 0, particle.size * 0.34, 0, Math.PI * 2);
           ctx.fill();
         } else {
-          ctx.fillStyle = `rgba(225,177,74,${particle.opacity * 0.72})`;
+          const points = activeSeason === "ramadan" ? 8 : 4;
+          ctx.fillStyle = `rgba(225,177,74,${particle.opacity * 0.82})`;
           ctx.beginPath();
-          ctx.arc(0, 0, particle.size * 0.72, 0, Math.PI * 2);
+          for (let point = 0; point < points * 2; point += 1) {
+            const radius = particle.size * (point % 2 ? 0.35 : 0.9);
+            const angle = (Math.PI * point) / points;
+            const x = Math.cos(angle) * radius;
+            const y = Math.sin(angle) * radius;
+            if (point === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          }
+          ctx.closePath();
           ctx.fill();
         }
         ctx.restore();
@@ -634,6 +695,7 @@
   };
 
   const navigate = (screenId) => {
+    if (screenId === "screen-checkout" && state.currentScreen !== "screen-checkout") state.checkoutSuccess = null;
     if (state.currentScreen === "screen-checkout" && screenId !== "screen-checkout" && state.pendingClickPayment?.submitted) {
       state.cart = [];
       state.pendingClickPayment = null;
@@ -1134,16 +1196,54 @@
       document.getElementById("checkout-order-reference-label").textContent = checkoutCopy().orderNumber;
       document.getElementById("checkout-order-reference").textContent = state.checkoutSuccess.orderId || "";
       document.getElementById("btn-checkout-home").textContent = checkoutCopy().home;
+      renderOrderReceipt(state.checkoutSuccess);
     }
   };
 
-  const completeCheckout = (orderId) => {
-    state.checkoutSuccess = { orderId: String(orderId || "") };
+  const completeCheckout = (orderId, receipt = {}) => {
+    state.checkoutSuccess = { ...receipt, orderId: String(orderId || ""), completedAt: receipt.completedAt || new Date().toISOString() };
     state.cart = [];
     state.pendingClickPayment = null;
     localStorage.removeItem("ma_pending_click_payment");
     saveCart();
     renderCheckout();
+  };
+
+  const renderOrderReceipt = (order) => {
+    const copy = RECEIPT_COPY[state.lang] || RECEIPT_COPY["O'zbekcha"];
+    document.getElementById("receipt-title").textContent = copy.title;
+    document.getElementById("receipt-date-label").textContent = copy.date;
+    document.getElementById("receipt-delivery-label").textContent = copy.delivery;
+    document.getElementById("receipt-payment-label").textContent = copy.payment;
+    document.getElementById("receipt-total-label").textContent = copy.total;
+    const completedAt = new Date(order.completedAt || Date.now());
+    const months = {
+      "O'zbekcha": ["yanvar", "fevral", "mart", "aprel", "may", "iyun", "iyul", "avgust", "sentabr", "oktabr", "noyabr", "dekabr"],
+      "Кириллча": ["январь", "февраль", "март", "апрель", "май", "июнь", "июль", "август", "сентябрь", "октябрь", "ноябрь", "декабрь"],
+      Русский: ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"],
+      English: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
+    };
+    const month = months[state.lang]?.[completedAt.getMonth()] || months["O'zbekcha"][completedAt.getMonth()];
+    const time = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(completedAt);
+    const day = completedAt.getDate();
+    const year = completedAt.getFullYear();
+    document.getElementById("receipt-date").textContent = state.lang === "English"
+      ? `${month} ${day}, ${year} · ${time}`
+      : `${day}-${month} ${year} · ${time}`;
+    document.getElementById("receipt-delivery").textContent = order.deliveryAddress || copy.free;
+    document.getElementById("receipt-payment").textContent = order.paymentMethod === "click" ? copy.click : copy.onReceipt;
+    document.getElementById("receipt-total").textContent = formatPrice(order.total);
+    const itemsNode = document.getElementById("receipt-items");
+    itemsNode.replaceChildren(...(order.items || []).map((item) => {
+      const row = document.createElement("div");
+      row.className = "receipt-item";
+      const label = document.createElement("span");
+      label.textContent = `${item.name} · ${item.ml} ml × ${item.qty}`;
+      const price = document.createElement("strong");
+      price.textContent = formatPrice(item.unitPrice * item.qty);
+      row.append(label, price);
+      return row;
+    }));
   };
 
   const loadSavedAddresses = async () => {
@@ -1491,7 +1591,13 @@
       phone: state.user.phone || "",
     };
     document.getElementById("login-name").value = state.user.name;
+    document.getElementById("login-phone").value = state.user.phone;
+    if (state.user.phone) {
+      document.getElementById("login-form").requestSubmit();
+      return;
+    }
     document.getElementById("login-phone").focus();
+    document.getElementById("login-phone").scrollIntoView({ behavior: "smooth", block: "center" });
     showToast(tr("profileRequired", "Ism va telefon raqamingizni bir marta kiriting."));
   });
 
@@ -1679,7 +1785,7 @@
         });
         const result = await response.json().catch(() => ({}));
         if (!response.ok || !result.ok) throw new Error(result.error || tr("sendFailed", "Buyurtmani yuborib bo'lmadi."));
-        completeCheckout(pending.orderId);
+        completeCheckout(pending.orderId, pending.receipt);
       } catch (error) {
         showToast(error.message || tr("serverError", "Server bilan bog'lanishda xatolik yuz berdi."));
         submitButton.disabled = false;
@@ -1724,6 +1830,13 @@
       nabors,
       idempotency_key: crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`,
     };
+    const receipt = {
+      items: state.cart.map((item) => ({ name: item.name, ml: item.ml, qty: item.qty, unitPrice: item.unitPrice })),
+      total: getCartTotal(),
+      deliveryAddress: `${payload.address}${houseNumber ? `, ${houseNumber}` : ""}`,
+      paymentMethod: payload.payment_method,
+      completedAt: new Date().toISOString(),
+    };
 
     if (submitButton) {
       submitButton.disabled = true;
@@ -1766,6 +1879,7 @@
           orderId: result.order_id,
           invoiceId: String(invoiceId),
           payload,
+          receipt,
           total: result.total,
         };
         localStorage.setItem("ma_pending_click_payment", JSON.stringify(state.pendingClickPayment));
@@ -1780,7 +1894,7 @@
       }
       state.user = { name: payload.name, phone: payload.phone };
       localStorage.setItem("ma_user", JSON.stringify(state.user));
-      completeCheckout(result.order_id);
+      completeCheckout(result.order_id, receipt);
     } catch (error) {
       showToast(error.message || tr("serverError", "Server bilan bog'lanishda xatolik yuz berdi."));
     } finally {
@@ -1805,6 +1919,11 @@
       setThemeMode(button.dataset.themeMode);
       if (state.isAdmin) await saveAdminSettings();
     });
+  });
+
+  document.getElementById("header-theme-toggle")?.addEventListener("click", async () => {
+    setThemeMode(state.theme === "dark" ? "light" : "dark");
+    if (state.isAdmin) await saveAdminSettings();
   });
 
   window.matchMedia?.("(prefers-color-scheme: dark)").addEventListener("change", (event) => {
@@ -1960,6 +2079,14 @@
     document.documentElement.lang = state.lang === "Русский" ? "ru" : state.lang === "English" ? "en" : state.lang === "Кириллча" ? "uz-Cyrl" : "uz";
     const languageSelect = document.getElementById("header-language");
     if (languageSelect) languageSelect.value = state.lang;
+    const themeToggle = document.getElementById("header-theme-toggle");
+    if (themeToggle) {
+      const label = state.theme === "dark"
+        ? { "O'zbekcha": "Kun rejimini yoqish", "Кириллча": "Кун режимини ёқиш", Русский: "Включить дневную тему", English: "Switch to light theme" }
+        : { "O'zbekcha": "Tun rejimini yoqish", "Кириллча": "Тун режимини ёқиш", Русский: "Включить ночную тему", English: "Switch to dark theme" };
+      themeToggle.setAttribute("aria-label", label[state.lang] || label["O'zbekcha"]);
+      themeToggle.title = label[state.lang] || label["O'zbekcha"];
+    }
     set("btn-splash-start", t.start);
     set("btn-telegram-login", t.telegramLogin);
     const search = document.getElementById("home-search");
