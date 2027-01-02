@@ -12,7 +12,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/assets/styles.css?v=checkout-refresh-2">
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
-    <script src="/assets/app.js?v=checkout-refresh-2" defer></script>
+    <script src="/assets/app.js?v=click-card-transfer-1" defer></script>
   </head>
   <body>
     <div class="app-viewport">
@@ -272,7 +272,6 @@
                 <span class="checkout-section-title" id="checkout-delivery-title">Yetkazib berish</span>
                 <div class="delivery-choice-row">
                   <button type="button" class="chip active" id="btn-delivery-location" aria-pressed="true">Joylashuvni yuborish</button>
-                  <button type="button" class="chip" id="btn-delivery-pickup" aria-pressed="false">Olib ketish</button>
                 </div>
                 <div class="input-group" id="saved-address-options" hidden>
                   <select id="saved-address-select" class="pill-input" aria-label="Saqlangan manzil">
@@ -309,27 +308,10 @@
                 </div>
               </section>
 
-              <label class="checkout-field">
-                <span id="checkout-name-label">Ism</span>
-                <input type="text" id="order-name" class="pill-input" autocomplete="name" maxlength="80" required>
-              </label>
-              <label class="checkout-field">
-                <span id="checkout-phone-label">Telefon raqam</span>
-                <input type="tel" id="order-phone" class="pill-input" autocomplete="tel" inputmode="tel" placeholder="+998 90 123 45 67" pattern="\\+998 [0-9]{2} [0-9]{3} [0-9]{2} [0-9]{2}" required>
-              </label>
-
               <fieldset class="payment-methods" id="payment-methods">
                 <legend class="checkout-section-title" id="checkout-payment-title">To'lov usuli</legend>
-                <label class="payment-option" id="payment-option-receipt">
-                  <input type="radio" name="payment-method" value="on_receipt" checked>
-                  <span id="payment-label-receipt">Qabul qilganda to'lash</span>
-                </label>
-                <label class="payment-option" id="payment-option-telegram" hidden>
-                  <input type="radio" name="payment-method" value="telegram">
-                  <span id="payment-label-telegram">Telegram orqali to'lash</span>
-                </label>
                 <label class="payment-option" id="payment-option-click" hidden>
-                  <input type="radio" name="payment-method" value="click">
+                  <input type="radio" name="payment-method" value="click" checked>
                   <span id="payment-label-click">Click orqali onlayn</span>
                 </label>
               </fieldset>
@@ -339,7 +321,7 @@
             <div class="click-invoice click-card-number" id="click-card-panel" hidden>
               <div>
                 <span class="click-invoice-label" id="click-card-label">Click karta raqami</span>
-                <code id="click-card-number">5614 •••• •••• 8356</code>
+                <code id="click-card-number">5614 6818 1114 •••</code>
               </div>
               <button type="button" class="click-invoice-copy" id="btn-copy-click-card">Nusxalash</button>
             </div>

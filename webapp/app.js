@@ -38,9 +38,9 @@
     checkoutSuccess: null,
     naborSelection: [],
     isAdmin: false,
-    clickPaymentEnabled: false,
+    clickPaymentEnabled: true,
     telegramPaymentEnabled: false,
-    paymentMethod: savedPendingClickPayment && !restoreSubmittedClickOrder ? "click" : "on_receipt",
+    paymentMethod: "click",
     pendingClickPayment: restoreSubmittedClickOrder ? null : savedPendingClickPayment,
     orders: JSON.parse(localStorage.getItem("ma_orders") || "[]"),
   };
@@ -71,25 +71,25 @@
       method: "To'lov usuli", receipt: "Qabul qilganda", click: "Click orqali onlayn",
       check: "Click to'lovini tekshirish", pending: "Click ilovasida to'lovni yakunlang, qaytib shu tugmani bosing.",
       waiting: "To'lov hali tasdiqlanmadi. Click ilovasida yakunlab, yana tekshiring.", paid: "To'lov Click tomonidan tasdiqlandi.",
-      confirm: "To'lovni tekshirish uchun yuborish", submitted: "Buyurtma yuborildi", underReview: "Buyurtma adminga yuborildi. To'lov Click ilovasida tekshirilgach sizga xabar beramiz.",
+      markPaid: "To'landi", confirm: "To'lovni tekshirish uchun yuborish", submitted: "Buyurtma yuborildi", underReview: "Buyurtma adminga yuborildi. To'lov Click ilovasida tekshirilgach sizga xabar beramiz.",
     },
     "Кириллча": {
       method: "Тўлов усули", receipt: "Қабул қилганда", click: "Click орқали онлайн",
       check: "Click тўловини текшириш", pending: "Click иловасида тўловни якунланг, қайтиб шу тугмани босинг.",
       waiting: "Тўлов ҳали тасдиқланмади. Click иловасида якунлаб, яна текширинг.", paid: "Тўлов Click томонидан тасдиқланди.",
-      confirm: "Тўловни текшириш учун юбориш", submitted: "Буюртма юборилди", underReview: "Буюртма админга юборилди. Click иловасида текширилгач хабар берамиз.",
+      markPaid: "Тўланди", confirm: "Тўловни текшириш учун юбориш", submitted: "Буюртма юборилди", underReview: "Буюртма админга юборилди. Click иловасида текширилгач хабар берамиз.",
     },
     Русский: {
       method: "Способ оплаты", receipt: "При получении", click: "Онлайн через Click",
       check: "Проверить оплату Click", pending: "Завершите оплату в Click и вернитесь, чтобы нажать эту же кнопку.",
       waiting: "Оплата ещё не подтверждена. Завершите её в Click и проверьте снова.", paid: "Оплата подтверждена Click.",
-      confirm: "Отправить оплату на проверку", submitted: "Заказ отправлен", underReview: "Заказ отправлен администратору. Мы сообщим после проверки оплаты в Click.",
+      markPaid: "Оплачено", confirm: "Отправить оплату на проверку", submitted: "Заказ отправлен", underReview: "Заказ отправлен администратору. Мы сообщим после проверки оплаты в Click.",
     },
     English: {
       method: "Payment method", receipt: "On receipt", click: "Pay online with Click",
       check: "Check Click payment", pending: "Complete payment in Click, then return and press this same button.",
       waiting: "Payment is not confirmed yet. Finish it in Click, then check again.", paid: "Payment confirmed by Click.",
-      confirm: "Send payment for review", submitted: "Order submitted", underReview: "Order sent to the administrator. We will notify you after the payment is checked in Click.",
+      markPaid: "Paid", confirm: "Send payment for review", submitted: "Order submitted", underReview: "Order sent to the administrator. We will notify you after the payment is checked in Click.",
     },
   };
   const paymentCopy = () => PAYMENT_COPY[state.lang] || PAYMENT_COPY["O'zbekcha"];
@@ -1096,43 +1096,26 @@
     const deliveryFee = document.getElementById("checkout-delivery-fee");
     if (deliveryFee) deliveryFee.textContent = checkoutCopy().deliveryFree;
 
-    const telegramUser = tg?.initDataUnsafe?.user;
-    const telegramName = telegramUser
-      ? [telegramUser.first_name, telegramUser.last_name].filter(Boolean).join(" ")
-      : "";
-    const nameInput = document.getElementById("order-name");
-    const phoneInput = document.getElementById("order-phone");
-    if (nameInput && !nameInput.dataset.initialized) {
-      nameInput.value = state.user.name && state.user.name !== "Mehmon" ? state.user.name : telegramName;
-      nameInput.dataset.initialized = "true";
-    }
-    if (phoneInput && !phoneInput.dataset.initialized) {
-      phoneInput.value = formatUzbekPhone(state.user.phone || "");
-      phoneInput.dataset.initialized = "true";
-    }
-
     const submitButton = document.getElementById("btn-submit-order");
     const paymentOptions = {
-      on_receipt: true,
-      telegram: state.telegramPaymentEnabled && Boolean(tg?.initData),
       click: state.clickPaymentEnabled,
     };
     Object.entries(paymentOptions).forEach(([method, enabled]) => {
       const option = document.getElementById(`payment-option-${method === "on_receipt" ? "receipt" : method}`);
       if (option) option.hidden = !enabled;
     });
-    if (!paymentOptions[state.paymentMethod]) state.paymentMethod = "on_receipt";
+    if (!paymentOptions[state.paymentMethod]) state.paymentMethod = "click";
     document.querySelectorAll('input[name="payment-method"]').forEach((radio) => {
       radio.checked = radio.value === state.paymentMethod;
     });
     const clickCardPanel = document.getElementById("click-card-panel");
-    if (clickCardPanel) clickCardPanel.hidden = state.paymentMethod !== "click" || Boolean(state.pendingClickPayment);
+    if (clickCardPanel) clickCardPanel.hidden = state.paymentMethod !== "click";
     if (submitButton) {
       submitButton.disabled = Boolean(state.pendingClickPayment?.submitted)
         || (state.paymentMethod === "click" && !state.clickPaymentEnabled);
       submitButton.textContent = state.pendingClickPayment
         ? (state.pendingClickPayment.submitted ? paymentCopy().submitted : paymentCopy().confirm)
-        : state.paymentMethod === "click" ? checkoutCopy().click : checkoutCopy().confirm;
+        : state.paymentMethod === "click" ? paymentCopy().markPaid : checkoutCopy().confirm;
     }
     const paymentStatus = document.getElementById("click-payment-status");
     const invoiceBlock = document.getElementById("click-payment-invoice");
@@ -1147,16 +1130,9 @@
     } else if (!state.pendingClickPayment && paymentStatus) {
       paymentStatus.hidden = true;
     }
-    const delivery = state.deliveryMode === "location";
-    document.getElementById("btn-delivery-location")?.classList.toggle("active", delivery);
-    document.getElementById("btn-delivery-location")?.setAttribute("aria-pressed", String(delivery));
-    document.getElementById("btn-delivery-pickup")?.classList.toggle("active", !delivery);
-    document.getElementById("btn-delivery-pickup")?.setAttribute("aria-pressed", String(!delivery));
     const addressStatus = document.getElementById("checkout-address-status");
     if (addressStatus && !state.deliveryCoordinates) {
-      addressStatus.textContent = delivery
-        ? tr("locationRequired", "Yetkazib berish uchun joylashuvni yuboring.")
-        : checkoutCopy().pickup;
+      addressStatus.textContent = tr("locationRequired", "Yetkazib berish uchun joylashuvni yuboring.");
     }
     const houseGroup = document.getElementById("house-number-group");
     const houseInput = document.getElementById("order-house-number");
@@ -1655,11 +1631,6 @@
     });
   });
 
-  document.getElementById("order-phone")?.addEventListener("input", (event) => {
-    const input = event.currentTarget;
-    input.value = formatUzbekPhone(input.value);
-  });
-
   document.getElementById("btn-copy-click-invoice")?.addEventListener("click", async () => {
     const invoiceId = state.pendingClickPayment?.invoiceId;
     if (!invoiceId) return;
@@ -1710,13 +1681,6 @@
       renderCheckout();
       requestDeliveryLocation();
     }
-  });
-
-  document.getElementById("btn-delivery-pickup")?.addEventListener("click", () => {
-    state.deliveryMode = "pickup";
-    state.deliveryCoordinates = null;
-    state.deliveryLocation = "";
-    renderCheckout();
   });
 
   document.getElementById("saved-address-select")?.addEventListener("change", (event) => {
@@ -1779,14 +1743,15 @@
       return;
     }
     const payload = {
-      name: document.getElementById("order-name")?.value.trim() || "",
-      phone: formatUzbekPhone(document.getElementById("order-phone")?.value || ""),
-      fulfillment: state.deliveryMode === "location" ? "delivery" : "pickup",
+      name: state.user.name && state.user.name !== "Mehmon"
+        ? state.user.name
+        : [tg?.initDataUnsafe?.user?.first_name, tg?.initDataUnsafe?.user?.last_name].filter(Boolean).join(" "),
+      phone: formatUzbekPhone(state.user.phone || ""),
+      fulfillment: "delivery",
+      manual_card_payment: state.paymentMethod === "click",
       payment_method: state.paymentMethod,
-      address: state.deliveryMode === "location"
-        ? (document.getElementById("order-address-details")?.value.trim() || state.deliveryLocation || tr("mapPinAddress", "Xaritadagi manzil"))
-        : "",
-      house_number: state.deliveryMode === "location" ? houseNumber : "",
+      address: document.getElementById("order-address-details")?.value.trim() || state.deliveryLocation || tr("mapPinAddress", "Xaritadagi manzil"),
+      house_number: houseNumber,
       lat: coordinates?.lat ?? null,
       lng: coordinates?.lng ?? null,
       note: document.getElementById("order-note").value.trim(),
@@ -1813,6 +1778,7 @@
       const validInvoiceId = (typeof invoiceId === "string" && /^\d+$/.test(invoiceId))
         || Number.isSafeInteger(invoiceId);
       const clickPending = payload.payment_method === "click"
+        && !payload.manual_card_payment
         && result.payment?.status === "pending"
         && validInvoiceId;
       if (!response.ok || !result.ok || (!result.admin_notified && !clickPending)) {
@@ -2082,15 +2048,13 @@
     set("btn-go-checkout", checkoutCopy().startOrder);
     set("btn-submit-order", state.pendingClickPayment
       ? (state.pendingClickPayment.submitted ? paymentCopy().submitted : paymentCopy().confirm)
-      : state.paymentMethod === "click" ? checkoutCopy().click : checkoutCopy().confirm);
+      : state.paymentMethod === "click" ? paymentCopy().markPaid : checkoutCopy().confirm);
     set("checkout-summary-title", checkoutCopy().summary);
     set("checkout-subtotal-label", checkoutCopy().products);
     set("checkout-delivery-label", checkoutCopy().delivery);
     set("checkout-total-label", t.total);
     set("checkout-sticky-label", t.total);
     set("checkout-customer-title", checkoutCopy().customer);
-    set("checkout-name-label", checkoutCopy().name);
-    set("checkout-phone-label", checkoutCopy().phone);
     set("checkout-delivery-title", checkoutCopy().delivery);
     set("checkout-address-label", checkoutCopy().address);
     set("checkout-house-label", checkoutCopy().house);
@@ -2108,7 +2072,6 @@
     set("click-card-label", tr("cardLabel", "Click karta raqami"));
     set("btn-copy-click-card", tr("copyCard", "Nusxalash"));
     set("btn-delivery-location", checkoutCopy().locationAction);
-    set("btn-delivery-pickup", checkoutCopy().pickupAction);
     const checkoutStatus = document.getElementById("checkout-address-status");
     const note = document.getElementById("order-note");
     if (note) note.placeholder = checkoutCopy().note;
@@ -2362,16 +2325,6 @@
       state.telegramPaymentEnabled = data.telegram_payment_enabled === true;
       state.isAdmin = Boolean(data.isAdmin || data.is_admin);
       if (tg?.initData && data.profile?.name && data.profile?.phone) {
-        const previousUser = state.user;
-        const nameInput = document.getElementById("order-name");
-        const phoneInput = document.getElementById("order-phone");
-        const telegramName = [tg?.initDataUnsafe?.user?.first_name, tg?.initDataUnsafe?.user?.last_name].filter(Boolean).join(" ");
-        if (nameInput && (!nameInput.value || nameInput.value === previousUser.name || nameInput.value === "Mehmon" || nameInput.value === telegramName)) {
-          nameInput.value = data.profile.name;
-        }
-        if (phoneInput && (!phoneInput.value || phoneInput.value === formatUzbekPhone(previousUser.phone))) {
-          phoneInput.value = formatUzbekPhone(data.profile.phone);
-        }
         state.user = { name: data.profile.name, phone: data.profile.phone };
         localStorage.setItem("ma_user", JSON.stringify(state.user));
       }

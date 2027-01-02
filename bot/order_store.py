@@ -1208,12 +1208,12 @@ def mark_click_order_paid(database_path: Path, order_id: str, invoice_id: int) -
         return cursor.rowcount == 1
 
 
-def submit_click_order_for_review(database_path: Path, order_id: str, invoice_id: int) -> bool | None:
+def submit_click_order_for_review(database_path: Path, order_id: str, invoice_id: int | None) -> bool | None:
     with closing(sqlite3.connect(database_path)) as connection, connection:
         ensure_schema(connection)
         row = connection.execute(
             "SELECT payment_status FROM orders WHERE tenant_id = ? AND order_id = ? "
-            "AND payment_method = 'click' AND click_invoice_id = ?",
+            "AND payment_method = 'click' AND click_invoice_id IS ?",
             (TENANT_ID, order_id, invoice_id),
         ).fetchone()
         if row is None:
@@ -1225,7 +1225,7 @@ def submit_click_order_for_review(database_path: Path, order_id: str, invoice_id
         cursor = connection.execute(
             "UPDATE orders SET payment_status = 'customer_confirmed' "
             "WHERE tenant_id = ? AND order_id = ? AND payment_method = 'click' "
-            "AND click_invoice_id = ? AND payment_status = 'unpaid'",
+            "AND click_invoice_id IS ? AND payment_status = 'unpaid'",
             (TENANT_ID, order_id, invoice_id),
         )
         return cursor.rowcount == 1

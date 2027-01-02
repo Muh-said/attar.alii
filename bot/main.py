@@ -596,7 +596,8 @@ async def save_and_notify_order(
     )
     if order.payment_method == "telegram" and payment_config() is None:
         raise InvalidOrder("Telegram to'lovi hozircha sozlanmagan.")
-    if order.payment_method == "click" and click_merchant_config() is None:
+    manual_card_payment = payload.get("manual_card_payment") is True
+    if order.payment_method == "click" and not manual_card_payment and click_merchant_config() is None:
         raise InvalidOrder("Click to'lovi hozircha sozlanmagan.")
     if order.fulfillment == "delivery" and (order.lat is None or order.lng is None):
         raise InvalidOrder("Yetkazib berish uchun xaritada joylashuvingizni yuboring.")
@@ -611,9 +612,24 @@ async def save_and_notify_order(
     if is_loyalty_reward_order(DATABASE_PATH, order_id):
         order = replace(order, total=0, payment_method="on_receipt", loyalty_reward=True)
     schedule_post_order_tasks(order, telegram_id, order.customer_name)
-    admin_notified = False if order.payment_method == "click" else await notify_admin_reliably(
-        bot, ADMIN_CHAT_ID, order_id, order, telegram_id, username
-    )
+    if order.payment_method == "click" and manual_card_payment:
+        newly_submitted = submit_click_order_for_review(DATABASE_PATH, order_id, None)
+        if newly_submitted is None:
+            raise InvalidOrder("To'lov buyurtmaga bog'lanmadi.")
+        admin_notified = not newly_submitted or await notify_admin_reliably(
+            bot, ADMIN_CHAT_ID, order_id, order, telegram_id, username
+        )
+        if newly_submitted and not admin_notified:
+            with closing(sqlite3.connect(DATABASE_PATH)) as connection, connection:
+                connection.execute(
+                    "UPDATE orders SET payment_status = 'unpaid' WHERE tenant_id = ? "
+                    "AND order_id = ? AND payment_status = 'customer_confirmed'",
+                    (TENANT_ID, order_id),
+                )
+    else:
+        admin_notified = False if order.payment_method == "click" else await notify_admin_reliably(
+            bot, ADMIN_CHAT_ID, order_id, order, telegram_id, username
+        )
     if order.lat is not None and order.lng is not None:
         add_saved_address(
             DATABASE_PATH,
@@ -767,7 +783,7 @@ async def api_config(request: web.Request) -> web.Response:
             profile_data = None
     return web.json_response({
         "telegram_payment_enabled": config is not None,
-        "click_payment_enabled": click_merchant_config() is not None,
+        "click_payment_enabled": True,
         "currency": config[1] if config else "UZS",
         "profile": profile_data,
         "is_admin": admin_id is not None,
@@ -1578,7 +1594,8 @@ async def api_create_order(request: web.Request) -> web.Response:
             raise InvalidOrder("Buyurtma ma'lumotlari noto'g'ri.")
         payload = cast(dict[str, Any], raw_payload)
         payment_method = payload.get("payment_method", "on_receipt")
-        if payment_method == "click" and click_merchant_config() is None:
+        manual_card_payment = payload.get("manual_card_payment") is True
+        if payment_method == "click" and not manual_card_payment and click_merchant_config() is None:
             return web.json_response(
                 {"ok": False, "error": "click_payment_unavailable"}, status=503
             )
@@ -1599,7 +1616,7 @@ async def api_create_order(request: web.Request) -> web.Response:
                 bot, payload
             )
         click_invoice_id = None
-        if payment_method == "click":
+        if payment_method == "click" and not manual_card_payment:
             stored_order = get_delivery_order(DATABASE_PATH, order_id)
             if stored_order is None:
                 raise InvalidOrder("Click uchun buyurtma topilmadi.")
@@ -1614,7 +1631,7 @@ async def api_create_order(request: web.Request) -> web.Response:
                 )
                 if not set_click_invoice_id(DATABASE_PATH, order_id, click_invoice_id):
                     raise InvalidOrder("Click invoice buyurtmaga bog'lanmadi.")
-        if not admin_status and payment_method != "click":
+        if not admin_status and (payment_method != "click" or manual_card_payment):
             return web.json_response(
                 {
                     "ok": False,
@@ -1660,7 +1677,7 @@ async def api_create_order(request: web.Request) -> web.Response:
                     "method": payment_method,
                     "invoice_sent": invoice_sent,
                     "invoice_id": str(click_invoice_id) if click_invoice_id is not None else None,
-                    "status": "pending" if payment_method == "click" else None,
+                    "status": "customer_confirmed" if manual_card_payment else "pending" if payment_method == "click" else None,
                 },
             }
         )
@@ -1684,7 +1701,8 @@ async def save_and_notify_guest_order(
     unavailable_message = closed_message()
     if unavailable_message:
         raise InvalidOrder(unavailable_message)
-    if payload.get("payment_method", "on_receipt") == "click" and click_merchant_config() is None:
+    manual_card_payment = payload.get("manual_card_payment") is True
+    if payload.get("payment_method", "on_receipt") == "click" and not manual_card_payment and click_merchant_config() is None:
         raise InvalidOrder("Click to'lovi hozircha sozlanmagan.")
     if payload.get("fulfillment") == "delivery":
         try:
@@ -1709,9 +1727,24 @@ async def save_and_notify_guest_order(
         idempotency_key=idempotency_key,
     )
     schedule_post_order_tasks(order, 0, order.customer_name)
-    admin_notified = False if order.payment_method == "click" else await notify_admin_reliably(
-        bot, ADMIN_CHAT_ID, order_id, order, None
-    )
+    if order.payment_method == "click" and manual_card_payment:
+        newly_submitted = submit_click_order_for_review(DATABASE_PATH, order_id, None)
+        if newly_submitted is None:
+            raise InvalidOrder("To'lov buyurtmaga bog'lanmadi.")
+        admin_notified = not newly_submitted or await notify_admin_reliably(
+            bot, ADMIN_CHAT_ID, order_id, order, None
+        )
+        if newly_submitted and not admin_notified:
+            with closing(sqlite3.connect(DATABASE_PATH)) as connection, connection:
+                connection.execute(
+                    "UPDATE orders SET payment_status = 'unpaid' WHERE tenant_id = ? "
+                    "AND order_id = ? AND payment_status = 'customer_confirmed'",
+                    (TENANT_ID, order_id),
+                )
+    else:
+        admin_notified = False if order.payment_method == "click" else await notify_admin_reliably(
+            bot, ADMIN_CHAT_ID, order_id, order, None
+        )
     return order_id, order.total, admin_notified, False
 
 

@@ -935,6 +935,54 @@ class WebOrderApiTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(notifier.await_count, 1)
             self.assertEqual(get_delivery_order(database_path, order_id)["payment_status"], "customer_confirmed")
 
+    async def test_manual_card_order_is_sent_for_admin_review_without_invoice(self):
+        product_id = next(iter(PRODUCTS))
+        payload = {
+            "items": [{"id": product_id, "size_ml": 10, "quantity": 1}],
+            "name": "Web customer", "phone": "+998901234567",
+            "fulfillment": "pickup", "payment_method": "click",
+            "manual_card_payment": True, "address": "", "note": "",
+        }
+        with TemporaryDirectory() as temp_dir:
+            database_path = Path(temp_dir) / "manual-card.sqlite3"
+            with patch("bot.main.DATABASE_PATH", database_path), \
+                 patch("bot.main.ADMIN_CHAT_ID", "9001"), \
+                 patch("bot.main.get_products", return_value=PRODUCTS), \
+                 patch("bot.main.closed_message", return_value=None), \
+                 patch("bot.main.click_merchant_config", return_value=None), \
+                 patch("bot.main.schedule_post_order_tasks"), \
+                 patch("bot.main.notify_admin_reliably", new=AsyncMock(return_value=True)) as notifier:
+                order_id, _, notified, _ = await save_and_notify_guest_order(
+                    SimpleNamespace(), payload
+                )
+
+            stored_order = get_delivery_order(database_path, order_id)
+            self.assertTrue(notified)
+            self.assertIsNone(stored_order["click_invoice_id"])
+            self.assertEqual(stored_order["payment_status"], "customer_confirmed")
+            notifier.assert_awaited_once()
+
+    async def test_manual_card_api_skips_click_invoice_creation(self):
+        payload = {"payment_method": "click", "manual_card_payment": True}
+        request = SimpleNamespace(
+            app={"bot": SimpleNamespace()},
+            headers={},
+            json=AsyncMock(return_value=payload),
+        )
+        with patch("bot.main.click_merchant_config", return_value=None), \
+             patch("bot.main.save_and_notify_guest_order", new=AsyncMock(
+                 return_value=("CARD1", 125000, True, False)
+             )) as save_order_handler, \
+             patch("bot.main.create_invoice", new=AsyncMock()) as invoice_creator:
+            response = await api_create_order(request)
+
+        result = json.loads(response.text)
+        self.assertEqual(response.status, 200)
+        self.assertEqual(result["payment"]["status"], "customer_confirmed")
+        self.assertIsNone(result["payment"]["invoice_id"])
+        self.assertTrue(save_order_handler.await_args.args[1]["manual_card_payment"])
+        invoice_creator.assert_not_awaited()
+
     async def test_guest_order_status_does_not_message_telegram_id_zero(self):
         bot = SimpleNamespace(send_message=AsyncMock())
 
